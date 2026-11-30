@@ -56,8 +56,14 @@ Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS 4. This Next.js v
 - Check automatic ingredient conversions on real recipes (estimates); fix cook times of recipes saved before the cook-time rule (the granola has 95 min).
 - All three screens were rebuilt to follow the mockup on 2026-11-15; the owner reviews page by page for remaining differences. Login and the share page have had less attention.
 - Hebrew translation of the remaining English buttons and labels (waiting for the owner's decision).
-- The owner's pan-size conversion rules.
-- **Vercel deployment: next step.** The Vercel account was created with the owner's old work email; they updated their GitHub primary email and asked Vercel support (2026-11-15) to change the Vercel email. Until support answers, they could not deploy. Then: import `Lee-Ly/recipe-book` (private repo), paste `.env.vercel` into Environment Variables, do NOT add the Supabase integration (we use our own `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`), Deploy, test on the phone. If Vercel complains that it cannot match the commit author to a GitHub account, make sure `lee.hasidim@gmail.com` (the git author email) is a verified email on the GitHub account, or re-author the commits. `vercel.json` pins Frankfurt. Image resizing is still missing: Vercel rejects uploads over about 4.5 MB (photos downloaded from a link are fine). A login rate limiter is missing. Android share-into-app and install need the online HTTPS site. Code: github.com/Lee-Ly/recipe-book (private).
+- **Check the live site on the phone** (next step, see `docs/HANDOFF.md`): log in, recipes appear, import a recipe, install to the home screen, Android share-into-app. Then turn on friends' access.
+- Image resizing is missing: Vercel rejects uploads over about 4.5 MB (photos downloaded from a link are fine).
+- The login rate limiter is in memory, so on Vercel its count is per server instance and resets on restarts.
+
+## Deployment
+Live since 2026-11-30 at https://recipe-book-jy8o.vercel.app (Vercel project `recipe-book-jy8o`); every push to `main` deploys. Code: github.com/Lee-Ly/recipe-book (private). `vercel.json` pins Frankfurt. Do NOT add Vercel's Supabase integration (we use our own `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`). A second Vercel project, `recipe-book`, imports the same repository, is not used and can be removed by the owner.
+
+## Remaining cleanup
 - `scripts/migrate-to-supabase.mjs` copied the local data/ folder to Supabase once; `data/` is now only a backup.
 - Temporary Windows firewall rule "Recipe Book dev (3000)" can be removed when no longer needed.
 
