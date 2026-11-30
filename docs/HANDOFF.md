@@ -22,17 +22,14 @@ Built, committed and pushed to `main`:
 - Pan converter (owner's pan list with cm²) and servings converter (2, 4, 6, 8, 10), seasoning rule.
 - Better import: pages without recipe data, three Gemini models with a 48 s time limit, a stronger no-AI parser.
 
-Not deployed yet. The Vercel account problem is solved (reported by the owner on 2026-11-30), so deploying is next.
+**Live since 2026-11-30:** https://recipe-book-jy8o.vercel.app (Vercel project `recipe-book-jy8o`).
+A second Vercel project, `recipe-book` (recipe-book-steel-seven.vercel.app), imports the same repository but does not
+accept the site password. It is not used and can be removed by the owner. Every push to `main` deploys.
 
-## Next step: deploy on Vercel
-1. Vercel: Add New > Project > import the `recipe-book` repository.
-2. Under Environment Variables, import `.env.vercel`. That file is only on the owner's computer (git-ignored), so the
-   owner does this. Do NOT add the Supabase integration (the database already exists).
-3. Deploy. `vercel.json` pins region `fra1`. If Vercel cannot match the commit author to a GitHub account, the owner
-   checks that the commit email is verified on GitHub.
-4. Test on the phone: log in, import a recipe, add to the home screen.
-5. Turn on friends' access on the Friends' Access page and choose a password.
-6. The owner saves the site password in a password manager, then deletes `.env.vercel`.
+## Next step: check the live site
+1. On the phone: log in, check the recipes appear, import a recipe, add to the home screen.
+2. Turn on friends' access on the Friends' Access page and choose a password.
+3. The owner saves the site password in a password manager, then deletes `.env.vercel`.
 
 ## Open items
 - Decide on a domain name (recommended before sharing the link widely).
