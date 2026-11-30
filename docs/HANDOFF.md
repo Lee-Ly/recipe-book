@@ -13,6 +13,10 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, Supabase storage, Gem
 - Check every change at phone width, then update the PRD and `CLAUDE.md`.
 - The Gemini mockup is a layout reference only; the owner's explicit decisions win.
 - Styles are shared (`src/components/ui.ts`, `globals.css`), never per page.
+- Buttons are translated to Hebrew only where the owner gives the wording; ask before translating more.
+- Colors: orange #ff5722, page #fffefd, fields #f6f6f6; category text dark grey, never black; 12px button corners.
+- The owner is a product manager (metric, Celsius), prefers short plain answers, and likes to end with a saved state and a next-steps list.
+- If a change does not show locally, check that only one dev server runs on port 3000 and suggest a hard refresh.
 - Never ask for passwords or secret keys in chat. The owner edits secret files and host settings personally.
 
 ## Where it stands
