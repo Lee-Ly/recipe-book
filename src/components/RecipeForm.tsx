@@ -127,7 +127,8 @@ export default function RecipeForm({
 
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   const shownImage = removeImage ? null : (preview ?? (initial.storedImage ? `/api/img/${initial.storedImage}` : initial.remoteImageUrl || null));
-  // A photo still on another site is fetched through our own address, otherwise the browser won't let us crop it.
+  // A photo still on another site is fetched through our own address: otherwise the browser won't let us crop it,
+  // and some (Instagram's clean covers) can't even be displayed.
   const cropSrc = shownImage && shownImage === initial.remoteImageUrl ? `/api/image-proxy?url=${encodeURIComponent(shownImage)}` : shownImage;
   const he = initial.language === "he";
   // The recipe's own categories that no longer exist in the list are still shown, so nothing is lost silently.
@@ -244,7 +245,7 @@ export default function RecipeForm({
         <div>
           <span className={fieldLabel}>Photo</span>
           <div className="aspect-video w-full overflow-hidden rounded-xl border border-line bg-card">
-            {shownImage ? <img src={shownImage} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-xs text-muted-2">No photo</div>}
+            {cropSrc ? <img src={cropSrc} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-xs text-muted-2">No photo</div>}
           </div>
           <div className="mt-2 flex items-center gap-2">
             <label className={`${btnGhost} cursor-pointer py-2`}>
