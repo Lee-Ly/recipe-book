@@ -1,4 +1,4 @@
-import { disableGuestAccess, generatePassword, setGuestPassword } from "@/lib/access";
+import { disableGuestAccess, enableGuestAccess, generatePassword, setGuestPassword } from "@/lib/access";
 import { isAuthed, unauthorized } from "@/lib/auth";
 
 /** The owner changes the friends' password: set one, generate one, or turn friends' access off. */
@@ -9,6 +9,7 @@ export async function POST(req: Request) {
     let access;
     if (body?.op === "set") access = await setGuestPassword(typeof body.password === "string" ? body.password : "");
     else if (body?.op === "generate") access = await setGuestPassword(generatePassword());
+    else if (body?.op === "enable") access = await enableGuestAccess();
     else if (body?.op === "disable") access = await disableGuestAccess();
     else return Response.json({ error: "Unknown change." }, { status: 400 });
     return Response.json({ enabled: access.enabled, password: access.password });

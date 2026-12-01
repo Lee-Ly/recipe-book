@@ -2,6 +2,8 @@ export interface PageInfo {
   title: string | null;
   description: string | null;
   imageUrl: string | null;
+  /** The recipe's author or the site's name, as the page states it */
+  author: string | null;
   /** Recipe text taken from the page's embedded schema.org data, if present */
   recipeText: string | null;
   /** Visible text of the page, used when there is no embedded recipe */
@@ -72,6 +74,17 @@ function imageFrom(v: unknown): string | null {
   return null;
 }
 
+function nameFrom(v: unknown): string | null {
+  const first = asArray(v as unknown)[0];
+  const name = typeof first === "string" ? first : first && typeof first === "object" ? (first as Json).name : null;
+  return typeof name === "string" && !/^https?:/i.test(name) ? decodeEntities(name).trim() || null : null;
+}
+
+/** Paragraphs and headings that are nothing but a link ("another recipe you may like") are not part of the recipe. */
+export function dropLinkOnlyBlocks(html: string): string {
+  return html.replace(/<(p|h\d)\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>|<\/?(?:strong|em|b|i|u|span)\b[^>]*>)*<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>(?:\s|&nbsp;|[!.:]|<br\s*\/?>|<\/?(?:strong|em|b|i|u|span)\b[^>]*>)*<\/\1>/gi, " ");
+}
+
 function isoDurationToMinutes(v: unknown): number | null {
   if (typeof v !== "string") return null;
   const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/i.exec(v);
@@ -140,13 +153,13 @@ export function parsePage(html: string): PageInfo {
 
   if (recipe) {
     const ingredients = asArray(recipe.recipeIngredient as string[] | string | undefined).map((s) => decodeEntities(String(s)));
-    const steps = instructionLines(recipe.recipeInstructions).map(decodeEntities);
+    const steps = instructionLines(recipe.recipeInstructions).map((s) => dropLinkOnlyBlocks(decodeEntities(s)).replace(/<[^>]+>/g, " "));
     // Baking / cooking time only, never preparation or total time.
     const minutes = isoDurationToMinutes(recipe.cookTime);
     recipeText = [
       `Title: ${decodeEntities(String(recipe.name ?? title ?? ""))}`,
       recipe.recipeYield ? `Yield: ${asArray(recipe.recipeYield as string).join(" ")}` : "",
-      minutes ? `Baking/cooking time: ${minutes} minutes` : "",
+      minutes ? `Time listed by the site (check it against the instructions): ${minutes} minutes` : "",
       "Ingredients:",
       ...ingredients,
       "Instructions:",
@@ -161,7 +174,8 @@ export function parsePage(html: string): PageInfo {
     title,
     description: metaContent(html, "og:description") ?? metaContent(html, "description"),
     imageUrl,
+    author: nameFrom(recipe?.author) ?? metaContent(html, "og:site_name"),
     recipeText,
-    bodyText: focusRecipeText(stripTags(html)),
+    bodyText: focusRecipeText(stripTags(dropLinkOnlyBlocks(html))),
   };
 }

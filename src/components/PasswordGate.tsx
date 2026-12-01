@@ -5,6 +5,12 @@ import { useState } from "react";
 import SiteHeader from "./SiteHeader";
 import { btnPrimary, headerTitleCls, inputCls } from "./ui";
 
+/** The password inside a pasted invitation message ("... הסיסמה: abcd-efgh"), or the text itself. */
+function fromInvitation(text: string): string {
+  const m = /הסיסמה:\s*([^\r\n]+)/.exec(text);
+  return m ? m[1].replace(/[\u200e\u200f\u2066-\u2069]/g, "").trim() : text;
+}
+
 /**
  * Shown instead of any page when the visitor has not entered a password yet: a password window on top of
  * a blurred, empty copy of the site. No recipe data is sent to the browser until the password is right.
@@ -74,7 +80,14 @@ export default function PasswordGate({ redirectTo }: { redirectTo?: string }) {
             aria-label="Password"
             placeholder="Password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => setPassword(fromInvitation(e.target.value))}
+            onPaste={(e) => {
+              // A password field drops line breaks, so the pasted message is read before that happens.
+              const text = e.clipboardData.getData("text");
+              if (fromInvitation(text) === text) return;
+              e.preventDefault();
+              setPassword(fromInvitation(text));
+            }}
             className={inputCls}
           />
           {error && (

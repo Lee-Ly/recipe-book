@@ -47,10 +47,10 @@ export default function RecipeBar({ id, favorite: initialFavorite, readOnly = fa
             disabled={!awakeSupported}
             aria-pressed={awake}
             title={awakeSupported ? "Keep the screen on while cooking" : "This browser can't keep the screen on"}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold text-foreground transition disabled:opacity-40 ${awake ? "border-foreground bg-card" : "border-line bg-accent-soft"}`}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${awake ? "border-foreground bg-card text-foreground" : "border-line bg-accent-soft text-muted"}`}
           >
-            <span className={`h-2 w-2 rounded-full ${awake ? "animate-pulse bg-emerald-500" : "bg-line-strong"}`} aria-hidden />
-            <SunIcon className="h-3.5 w-3.5 text-accent" />
+            <span className={`h-2 w-2 rounded-full ${awake ? "animate-pulse bg-emerald-500" : "bg-muted-2"}`} aria-hidden />
+            <SunIcon className="h-3.5 w-3.5" />
             <span>Awake</span>
           </button>
         </>

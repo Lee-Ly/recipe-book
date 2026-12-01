@@ -10,6 +10,8 @@ const LOOKS_LIKE_AMOUNT = /^(\d|[¼½¾⅓⅔]|קורט|כף|כפית|חצי|ר�
 const NOTE_LINE = /^(\*+|הערה|הערות|טיפ|טיפים|note|notes|tip|tips)\s*:?\s*/i;
 /** Lines that are only a sign-off, not a step. */
 const SIGN_OFF = /^(בתאבון|בהצלחה|enjoy|bon app[eé]tit)\W*$/i;
+/** Promotions for other pages. */
+const PROMO = /לחצו כאן|click here/i;
 
 const FRACTIONS: Record<string, number> = { "¼": 0.25, "½": 0.5, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, חצי: 0.5, רבע: 0.25 };
 const UNIT_WORD = "כוסות|כוס|כפות|כף|כפיות|כפית|גרם|גר|מ\"ל|מ״ל|ml|ק\"ג|ק״ג|קילו|ליטר|יחידות|יחידה|g|kg|cups?|tbsp|tsp";
@@ -98,10 +100,13 @@ function findPan(text: string): Pan | null {
   return null;
 }
 
-/** "זמן אפיה: 40-45 דקות" -> 45 (the longer end of a range). Only baking or cooking time, never preparation. */
+/** "זמן אפיה: 40-45 דקות" -> 40 (the shorter end of a range). Only baking or cooking time, never preparation. */
 function findBakeMinutes(text: string): number | null {
   const m = /(?:זמן\s+(?:אפ(?:י|יי)ה|בישול)|baking time|cook(?:ing)? time)\s*:?\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*(דקות|דק|min)/i.exec(text);
-  return m ? Number(m[2] ?? m[1]) : null;
+  if (m) return Math.min(Number(m[1]), Number(m[2] ?? m[1]));
+  // The time the site lists in its recipe data, used only when the text gives nothing better.
+  const listed = /Time listed by the site[^:]*:\s*(\d+)/.exec(text);
+  return listed ? Number(listed[1]) : null;
 }
 
 /**
@@ -132,7 +137,7 @@ export function parseWithRules(text: string, fallbackTitle: string): RecipeDraft
       sawHeading = true;
     } else if (mode === "ingredients") ingredientLines.push(line);
     else if (mode === "steps") stepLines.push(line);
-    else if (i === 0 && !LOOKS_LIKE_AMOUNT.test(line) && line.length < 80) title = line;
+    else if (i === 0 && !LOOKS_LIKE_AMOUNT.test(line) && line.length < 80) title = line.replace(/^Title:\s*/, "");
     else loose.push(line);
   });
 
@@ -152,7 +157,7 @@ export function parseWithRules(text: string, fallbackTitle: string): RecipeDraft
       noteLines.push(line.replace(NOTE_LINE, "").trim());
       return false;
     }
-    return !SIGN_OFF.test(line);
+    return !SIGN_OFF.test(line) && !(line.length < 120 && PROMO.test(line));
   });
 
   let ovenCelsius: number | null = null;

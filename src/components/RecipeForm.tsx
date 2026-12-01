@@ -4,10 +4,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { shrinkFile } from "@/lib/browser-image";
 import { categoryName, type Category } from "@/lib/categories";
 import { PAN_SHAPES } from "@/lib/pan";
+import { sourceKey } from "@/lib/source-url";
 import type { Ingredient, Pan, RecipeDraft } from "@/lib/types";
-import { UNITS, type Unit } from "@/lib/units";
+import { parseWritten, UNITS, unitFromWord, type Unit } from "@/lib/units";
+import CropDialog from "./CropDialog";
+import DuplicateDialog from "./DuplicateDialog";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from "./icons";
 import TagEditor from "./TagEditor";
 import { btnDashed, btnGhost, btnText, categoryToggle, fieldLabel, inputCls, panelCls, rowCls } from "./ui";
@@ -21,6 +25,9 @@ export interface FormInitial extends RecipeDraft {
   /** The owner's private notes */
   notes: string;
 }
+
+/** A recipe that already has a source link, to notice the same link being saved again. */
+export type SavedSource = { id: string; title: string; sourceUrl: string };
 
 type Mode = { kind: "create" } | { kind: "edit"; id: string };
 
@@ -44,8 +51,9 @@ const short = (n: number) => String(Math.round(n * 100) / 100);
 
 function toRow(i: Ingredient): IngredientRow {
   const base = { name: i.name, touched: false, original: i.original, cups: i.cups?.toString() ?? "", grams: i.grams?.toString() ?? "", ml: i.ml?.toString() ?? "", converted: i.converted };
-  // Show the unit the source was written in, then grams, then ml, then cups.
-  if (/כוס|cup/i.test(i.original) && i.cups != null) return { ...base, amount: short(i.cups), unit: "cups" };
+  // Show the amount and unit the source was written in; otherwise grams, then ml, then cups.
+  const written = parseWritten(i.original);
+  if (written) return { ...base, amount: short(written.amount), unit: written.unit };
   if (i.grams != null) return { ...base, amount: short(i.grams), unit: "g" };
   if (i.ml != null) return { ...base, amount: short(i.ml), unit: "ml" };
   if (i.cups != null) return { ...base, amount: short(i.cups), unit: "cups" };
@@ -60,16 +68,6 @@ const toNumber = (s: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-const UNIT_WORDS: [RegExp, Unit][] = [
-  [/^(g|gr|gram|grams|גרם|גר)$/i, "g"],
-  [/^(ml|מ"ל|מ״ל)$/i, "ml"],
-  [/^(cup|cups|כוס|כוסות)$/i, "cups"],
-  [/^(tbsp|כף|כפות)$/i, "tbsp"],
-  [/^(tsp|כפית|כפיות)$/i, "tsp"],
-  [/^oz$/i, "oz"],
-  [/^(pcs|pc|יחידה|יחידות)$/i, "pcs"],
-];
-
 /** "350g potato gnocchi", "2 כוסות קמח", "3 eggs" -> a row. A line without a leading number becomes just a name. */
 function parseBulkLine(line: string): IngredientRow {
   const m = /^([\d.,/]+)\s*(\S+)?\s*(.*)$/.exec(line);
@@ -78,9 +76,9 @@ function parseBulkLine(line: string): IngredientRow {
   const n = b ? Number(a) / Number(b) : Number(a.replace(",", "."));
   if (!Number.isFinite(n) || n <= 0) return { ...emptyRow(), name: line };
   const token = m[2] ?? "";
-  const hit = UNIT_WORDS.find(([re]) => re.test(token));
+  const hit = unitFromWord(token);
   const name = hit ? m[3] : [token, m[3]].filter(Boolean).join(" ");
-  return { ...emptyRow(), name: name || line, amount: short(n), unit: hit ? hit[1] : "pcs" };
+  return { ...emptyRow(), name: name || line, amount: short(n), unit: hit ?? "pcs" };
 }
 
 const stepBtn = "flex h-7 w-7 items-center justify-center rounded-lg border border-line text-chip-text transition hover:border-foreground active:border-foreground disabled:opacity-30";
@@ -91,7 +89,9 @@ export default function RecipeForm({
   categories,
   tagPool,
   formId = "recipe-form",
+  saved = [],
 }: {
+  saved?: SavedSource[];
   initial: FormInitial;
   mode: Mode;
   categories: Category[];
@@ -118,6 +118,8 @@ export default function RecipeForm({
   const [selected, setSelected] = useState<string[]>(initial.categories);
   const [file, setFile] = useState<File | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
+  const [cropping, setCropping] = useState(false);
+  const [duplicate, setDuplicate] = useState<SavedSource | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -125,6 +127,8 @@ export default function RecipeForm({
 
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   const shownImage = removeImage ? null : (preview ?? (initial.storedImage ? `/api/img/${initial.storedImage}` : initial.remoteImageUrl || null));
+  // A photo still on another site is fetched through our own address, otherwise the browser won't let us crop it.
+  const cropSrc = shownImage && shownImage === initial.remoteImageUrl ? `/api/image-proxy?url=${encodeURIComponent(shownImage)}` : shownImage;
   const he = initial.language === "he";
   // The recipe's own categories that no longer exist in the list are still shown, so nothing is lost silently.
   const pickable = [...categories, ...selected.filter((id) => !categories.some((c) => c.id === id)).map((id) => ({ id, name: id }))];
@@ -161,9 +165,18 @@ export default function RecipeForm({
     setSelected((cur) => (cur.includes(id) ? cur.filter((c) => c !== id) : [...cur, id]));
   }
 
-  async function save(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    const key = sourceKey(sourceUrl);
+    const match = !editing && key ? saved.find((r) => sourceKey(r.sourceUrl) === key) : undefined;
+    if (match && title.trim()) setDuplicate(match);
+    else void save();
+  }
+
+  /** `overrideId`: the saved recipe this one replaces. */
+  async function save(overrideId?: string) {
+    setDuplicate(null);
     if (!title.trim()) {
       setError("Please enter a recipe title.");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -200,12 +213,14 @@ export default function RecipeForm({
       sourceUrl: sourceUrl.trim(),
       imageUrl: removeImage || file ? "" : initial.remoteImageUrl,
       removeImage,
+      override: !!overrideId,
     };
     const body = new FormData();
     body.set("data", JSON.stringify(data));
     if (file) body.set("file", file);
     try {
-      const res = await fetch(editing ? `/api/recipes/${mode.id}` : "/api/recipes", { method: editing ? "PUT" : "POST", body });
+      const targetId = editing ? mode.id : overrideId;
+      const res = await fetch(targetId ? `/api/recipes/${targetId}` : "/api/recipes", { method: targetId ? "PUT" : "POST", body });
       const json = (await res.json()) as { id?: string; error?: string; imageWarning?: string | null };
       if (!res.ok || !json.id) throw new Error(json.error ?? "Couldn't save the recipe.");
       router.push("/"); // back to the home page after saving
@@ -217,7 +232,7 @@ export default function RecipeForm({
   }
 
   return (
-    <form id={formId} onSubmit={save} className="space-y-5">
+    <form id={formId} onSubmit={submit} className="space-y-5">
       {error && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
           {error}
@@ -238,12 +253,20 @@ export default function RecipeForm({
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif"
                 className="sr-only"
-                onChange={(e) => {
-                  setFile(e.target.files?.[0] ?? null);
+                onChange={async (e) => {
+                  const picked = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!picked) return;
+                  setFile(await shrinkFile(picked));
                   setRemoveImage(false);
                 }}
               />
             </label>
+            {shownImage && (
+              <button type="button" className={`${btnGhost} py-2`} onClick={() => setCropping(true)}>
+                Crop
+              </button>
+            )}
             {shownImage && (
               <button
                 type="button"
@@ -419,10 +442,6 @@ export default function RecipeForm({
           {steps.map((s, i) => (
             <div key={i} className={`${rowCls} space-y-2 p-3`}>
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-md bg-foreground text-[11px] text-background">{i + 1}</span>
-                  <span>Step {i + 1}</span>
-                </span>
                 <div className="flex items-center gap-1">
                   <button type="button" aria-label="Move step up" title="Move Step Up" disabled={i === 0} onClick={() => moveStep(i, -1)} className={stepBtn}>
                     <ArrowUpIcon className="h-3.5 w-3.5" />
@@ -434,6 +453,9 @@ export default function RecipeForm({
                     <TrashIcon className="h-3.5 w-3.5" />
                   </button>
                 </div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-md bg-foreground text-[11px] text-background">{i + 1}</span>
+                </span>
               </div>
               <textarea aria-label={`Step ${i + 1}`} dir="auto" rows={2} placeholder="Describe this cooking step..." value={s} onChange={(e) => setStep(i, e.target.value)} className="w-full rounded-lg border border-line bg-accent-soft/70 p-2.5 text-base leading-relaxed outline-none transition focus:border-foreground focus:bg-card" />
             </div>
@@ -451,6 +473,17 @@ export default function RecipeForm({
         <h2 className="text-sm font-bold">Notes</h2>
         <textarea aria-label="Notes" dir="auto" rows={4} placeholder="Your own notes about this recipe..." value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-line bg-card p-2.5 text-base leading-relaxed outline-none transition focus:border-foreground" />
       </div>
+      {duplicate && <DuplicateDialog title={duplicate.title} onOverride={() => void save(duplicate.id)} onKeepBoth={() => void save()} onCancel={() => setDuplicate(null)} />}
+      {cropping && cropSrc && (
+        <CropDialog
+          src={cropSrc}
+          onCancel={() => setCropping(false)}
+          onDone={(cropped) => {
+            setFile(cropped);
+            setCropping(false);
+          }}
+        />
+      )}
     </form>
   );
 }

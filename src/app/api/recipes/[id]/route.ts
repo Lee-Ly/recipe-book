@@ -16,7 +16,7 @@ export async function PUT(req: Request, { params }: Ctx) {
     const input = await readRecipeForm(req);
     let image = existing.image;
     let warning: string | null = null;
-    if (input.file || (input.imageUrl && !existing.image)) {
+    if (input.file || (input.imageUrl && (!existing.image || input.override))) {
       const stored = await storeImageFor(id, input);
       warning = stored.warning;
       if (stored.name) {
@@ -27,7 +27,11 @@ export async function PUT(req: Request, { params }: Ctx) {
       await removeImage(existing.image);
       image = null;
     }
-    await upsertRecipe({ ...existing, ...input.draft, sourceUrl: input.sourceUrl, image, notes: input.notes ?? existing.notes });
+    // Overriding replaces the recipe but never loses the owner's notes (the heart, share link and date stay too).
+    const notes = input.override
+      ? [existing.notes, input.notes && !existing.notes.includes(input.notes) ? input.notes : ""].filter(Boolean).join("\n")
+      : (input.notes ?? existing.notes);
+    await upsertRecipe({ ...existing, ...input.draft, sourceUrl: input.sourceUrl, image, notes });
     return Response.json({ id, imageWarning: warning });
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : "Couldn't save." }, { status: 400 });

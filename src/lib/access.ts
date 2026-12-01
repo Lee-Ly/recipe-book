@@ -70,10 +70,22 @@ export async function setGuestPassword(password: string): Promise<Access> {
   return save({ enabled: true, passwordEnc: encrypt(pw), epoch: current.epoch + 1 });
 }
 
-/** Turns friends' access off: nobody can get in with the friends' password until a new one is set. */
+/**
+ * Turns friends' access back on with the password it had. The switch never rewrites the stored password;
+ * a new random one is made only when there has never been one.
+ */
+export async function enableGuestAccess(): Promise<Access> {
+  const stored = await readAccessSetting<Stored>();
+  if (!stored) return setGuestPassword(generatePassword());
+  if (!decrypt(stored.passwordEnc)) throw new Error("The saved password can't be read here (a different SESSION_SECRET). It was left as it is; set a new password to replace it.");
+  return save({ ...stored, enabled: true, epoch: stored.epoch + 1 });
+}
+
+/** Turns friends' access off and signs friends out. The password is kept for next time. */
 export async function disableGuestAccess(): Promise<Access> {
-  const current = await getAccess();
-  return save({ enabled: false, passwordEnc: encrypt(current.password || randomBytes(6).toString("hex")), epoch: current.epoch + 1 });
+  const stored = await readAccessSetting<Stored>();
+  if (!stored) return getAccess();
+  return save({ ...stored, enabled: false, epoch: stored.epoch + 1 });
 }
 
 /** An easy-to-read random password such as "kxm7-p2wq". */

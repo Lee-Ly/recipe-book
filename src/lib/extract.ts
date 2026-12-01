@@ -11,7 +11,7 @@ function cleanSocialCaption(description: string): string {
   return (m?.[1] ?? description).trim();
 }
 
-/** The Instagram name, or the website, when it can be told. Empty otherwise (the owner can type it). */
+/** The Instagram name, or the recipe's author or website, when it can be told. Empty otherwise (the owner can type it). */
 function guessAuthor(url: URL | null, page: PageInfo | null): string {
   if (!url) return "";
   const host = url.hostname.replace(/^www\./, "");
@@ -19,7 +19,7 @@ function guessAuthor(url: URL | null, page: PageInfo | null): string {
     const m = /[-–]\s*([\w.]+)\s+on\s+[A-Z][a-z]+\s+\d/.exec(page?.description ?? "");
     return m ? `@${m[1]}` : "";
   }
-  return isSocialHost(url.hostname) ? "" : host;
+  return isSocialHost(url.hostname) ? "" : page?.author || host;
 }
 
 export async function extractRecipe(rawUrl: string, pastedText: string): Promise<ExtractResult> {

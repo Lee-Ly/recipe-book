@@ -2,7 +2,7 @@ export type StepPart = { text: string } | { text: string; seconds: number };
 
 // "10 minutes", "1.5 hours", "10-12 min", "45 seconds", and the Hebrew forms. "חצי שעה" is 30 min, a bare "שעה" one hour, "שעתיים" two.
 const TIME =
-  /(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?|שעות|שעה|דקות|דקה|דק׳|דק'|שניות|שנייה|שניה)(?![\p{L}])|((?:חצי|רבע)\s+שעה|half an hour|half hour|quarter of an hour)|(שעתיים)|(?<![\p{L}\d])(שעה|hour)(?![\p{L}])/giu;
+  /(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?|שעות|שעה|דקות|דקה|דק׳|דק'|שניות|שנייה|שניה)(?![\p{L}])|((?:חצי|רבע)\s+שעה|half an hour|half hour|quarter of an hour)|(שעתיים)|(?<![\p{L}\d])(כשעה|שעה|hour)(?![\p{L}])/giu;
 
 function secondsPer(unit: string): number {
   const u = unit.toLowerCase();
@@ -18,9 +18,10 @@ export function splitStepTimes(step: string): StepPart[] {
   for (const m of step.matchAll(TIME)) {
     const start = m.index ?? 0;
     let seconds: number;
-    if (m[1]) seconds = Number(m[1].replace(",", ".")) * secondsPer(m[2]);
-    else if (m[3]) seconds = /רבע|quarter/i.test(m[3]) ? 900 : 1800;
-    else if (m[4]) seconds = 7200;
+    // A range takes the shorter time (Hebrew pages often show it reversed, "15-10").
+    if (m[1]) seconds = Math.min(...[m[1], m[2]].filter(Boolean).map((n) => Number(n.replace(",", ".")))) * secondsPer(m[3]);
+    else if (m[4]) seconds = /רבע|quarter/i.test(m[4]) ? 900 : 1800;
+    else if (m[5]) seconds = 7200;
     else seconds = 3600;
     seconds = Math.round(seconds);
     if (seconds <= 0) continue;

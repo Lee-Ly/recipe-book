@@ -2,7 +2,7 @@ import AddRecipe from "@/components/AddRecipe";
 import { getRole } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import PasswordGate from "@/components/PasswordGate";
-import { getTaxonomy } from "@/lib/store";
+import { getTaxonomy, listRecipes } from "@/lib/store";
 
 function first(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v) ?? "";
@@ -22,5 +22,6 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
   }
 
   const taxonomy = await getTaxonomy();
-  return <AddRecipe initialUrl={sharedUrl} initialText={sharedText} categories={taxonomy.categories} tagPool={taxonomy.tags} />;
+  const saved = (await listRecipes()).filter((r) => r.sourceUrl).map(({ id, title, sourceUrl }) => ({ id, title, sourceUrl }));
+  return <AddRecipe saved={saved} initialUrl={sharedUrl} initialText={sharedText} categories={taxonomy.categories} tagPool={taxonomy.tags} />;
 }

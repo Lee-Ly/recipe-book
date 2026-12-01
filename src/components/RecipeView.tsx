@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { categoryName, type Category } from "@/lib/categories";
-import { formatAmount, formatDuration, LABELS, type UnitMode } from "@/lib/format";
+import { formatAmount, formatDuration, formatOriginal, LABELS, type UnitMode } from "@/lib/format";
 import { LAST_VIEWED_KEY } from "@/lib/last-viewed";
 import { isSeasoning, matchPreset, PAN_PRESETS, panArea, SERVINGS_OPTIONS, seasoningFactor } from "@/lib/pan";
 import { splitStepTimes } from "@/lib/steps";
@@ -12,7 +12,7 @@ import { startTimer } from "@/lib/timer-store";
 import type { Pan, Recipe } from "@/lib/types";
 import { CheckIcon, TimerIcon } from "./icons";
 import TileSelect, { type TileOption } from "./TileSelect";
-import { btnDark, btnGhost, btnText, categoryPill, cardCls, fieldLabel, inputCls, panelCls, rowCls, sectionTitle, tagPill } from "./ui";
+import { btnDark, btnGhost, btnText, categoryPill, cardCls, fieldLabel, inputCls, panelCls, sectionTitle, tagPill } from "./ui";
 
 const UNITS: UnitMode[] = ["cups", "grams", "ml"];
 
@@ -116,7 +116,9 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
   const he = recipe.language === "he";
   const labels = he ? LABELS.he : LABELS.en;
   const owner = !shareToken;
-  const [unit, setUnit] = useState<UnitMode>("grams");
+  // No unit chosen = the amounts as the source wrote them.
+  const [unit, setUnit] = useState<UnitMode | null>(null);
+  const [panHelp, setPanHelp] = useState(false);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [current, setCurrent] = useState<number | null>(null);
   const [people, setPeople] = useState(recipe.servings ?? 0);
@@ -194,7 +196,14 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {details.map((d) => (
             <div key={d.label} className="rounded-xl border border-line bg-accent-soft px-3 py-2">
-              <dt className="text-[10px] font-bold uppercase tracking-wider text-muted">{d.label}</dt>
+              <dt className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+                {d.label}
+                {d.control === "pan" && (
+                  <button type="button" aria-label={he ? "איך מחושבת ההמרה" : "How the conversion works"} aria-expanded={panHelp} onClick={() => setPanHelp(!panHelp)} className="flex h-4 w-4 items-center justify-center rounded-full border border-line-strong bg-card text-[10px] font-bold text-muted">
+                    i
+                  </button>
+                )}
+              </dt>
               <dd className="mt-0.5 text-sm font-bold">
                 {d.control === "pan" ? (
                   <TileSelect label={labels.pan} originalLabel={he ? "מקורי" : "original"} value={panId} onChange={setPanId} options={panOptions} />
@@ -202,11 +211,6 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
                   <TileSelect label={labels.serves} originalLabel={he ? "מקורי" : "original"} value={String(people)} onChange={(v) => setPeople(Number(v))} options={peopleCounts.map((n) => ({ value: String(n), label: String(n), original: n === recipe.servings }))} />
                 ) : (
                   <bdi>{d.value}</bdi>
-                )}
-                {d.control === "pan" && recipe.pan && factor !== 1 && (
-                  <span className="mt-0.5 block text-[10px] font-medium text-muted">
-                    <bdi>{`${he ? "מקורי" : "Original"}: ${panText(recipe.pan, he)} · ${areaText(panArea(recipe.pan), he)}`}</bdi>
-                  </span>
                 )}
                 {d.control === "people" && recipe.servings && people !== recipe.servings && (
                   <span className="mt-0.5 block text-[10px] font-medium text-muted">
@@ -217,6 +221,19 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
             </div>
           ))}
         </dl>
+      )}
+
+      {panHelp && canScalePan && recipe.pan && (
+        <div role="note" className="!mt-2 rounded-xl border border-line bg-card px-3 py-2 text-xs leading-relaxed text-ink-2 shadow-sm">
+          <p>
+            {he
+              ? "כל כמות מוכפלת ביחס בין השטחים: שטח התבנית שנבחרה חלקי שטח התבנית המקורית. תבנית עגולה: 3.14 × הרדיוס בריבוע. תבנית מלבנית: אורך × רוחב."
+              : "Every amount is multiplied by the ratio of the areas: the chosen pan's area divided by the original pan's area. Round pan: 3.14 × radius squared. Rectangle: length × width."}
+          </p>
+          <p className="mt-1 font-bold">
+            <bdi dir="ltr">{`${Math.round(chosenPan?.area ?? panArea(recipe.pan))} ÷ ${Math.round(panArea(recipe.pan))} = ×${Math.round(factor * 100) / 100}`}</bdi>
+          </p>
+        </div>
       )}
 
       {recipe.ingredients.length > 0 && (
@@ -233,7 +250,7 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
                     key={u}
                     type="button"
                     aria-pressed={unit === u}
-                    onClick={() => setUnit(u)}
+                    onClick={() => setUnit(unit === u ? null : u)}
                     className={`rounded-md px-2 py-1 transition ${unit === u ? "bg-foreground text-background" : "text-chip-text hover:text-foreground active:text-foreground"}`}
                   >
                     {labels.units[u]}
@@ -243,9 +260,10 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
             </div>
           </div>
 
-          <ul className="space-y-2">
+          <ul>
             {recipe.ingredients.map((ing, i) => {
-              const amount = formatAmount(ing, recipe.language, unit, canScalePeople && isSeasoning(ing.name) ? seasoningFactor(factor) : factor);
+              const scale = canScalePeople && isSeasoning(ing.name) ? seasoningFactor(factor) : factor;
+              const amount = unit ? formatAmount(ing, recipe.language, unit, scale) : formatOriginal(ing, recipe.language, scale);
               const on = checked.has(i);
               return (
                 <li key={i}>
@@ -254,21 +272,25 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
                     role="checkbox"
                     aria-checked={on}
                     onClick={() => toggle(i)}
-                    className={`flex min-h-[48px] w-full select-none items-center gap-3 px-3.5 py-2.5 text-start transition ${rowCls} ${on ? "border-line/60 opacity-50" : "hover:border-foreground active:border-foreground"}`}
+                    className={`flex w-full select-none items-center gap-2.5 rounded-lg py-1.5 text-start transition ${on ? "opacity-50" : "active:bg-card"}`}
                   >
                     <span aria-hidden className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition ${on ? "border-foreground bg-foreground text-background" : "border-line-strong bg-card"}`}>
                       {on && <CheckIcon className="h-3.5 w-3.5" />}
                     </span>
-                    {amount && <span className="inline-block w-[76px] shrink-0 text-start text-xs font-bold tabular-nums text-accent">
-                        <bdi>{amount}</bdi>
-                      </span>}
-                    <span className={`text-sm font-medium ${on ? "text-muted line-through" : ""}`}>{ing.name}</span>
+                    <span className="min-w-0 flex-1 text-sm">
+                      {amount && (
+                        <>
+                          <bdi className="text-xs font-bold tabular-nums text-accent">{amount}</bdi>{" "}
+                        </>
+                      )}
+                      <span className={`font-normal ${on ? "text-muted line-through" : "text-foreground"}`}>{ing.name}</span>
+                    </span>
                   </button>
                 </li>
               );
             })}
           </ul>
-          {recipe.ingredients.some((i) => i.converted) && <p className="text-[11px] text-muted">{labels.estimate}</p>}
+          {unit && recipe.ingredients.some((i) => i.converted) && <p className="text-[11px] text-muted">{labels.estimate}</p>}
           {factor !== 1 && (
             <p className="text-[11px] text-muted">
               <bdi>×{Math.round(factor * 100) / 100}</bdi>
@@ -297,13 +319,10 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
                       setCurrent(active ? null : i);
                     }
                   }}
-                  className={`cursor-pointer p-4 ${cardCls} ${active ? "border-foreground shadow-sm ring-2 ring-foreground/10" : "hover:border-line-strong active:border-line-strong"}`}
+                  className={`flex cursor-pointer items-start gap-3 p-3 ${cardCls} ${active ? "border-foreground shadow-sm ring-2 ring-foreground/10" : "hover:border-line-strong active:border-line-strong"}`}
                 >
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-xs font-bold ${active ? "bg-accent text-white" : "bg-foreground text-background"}`}>{i + 1}</span>
-                    <span className={`text-[10px] font-bold uppercase tracking-wider ${active ? "text-accent" : "text-muted-2"}`}>{he ? (active ? "שלב נוכחי" : `שלב ${i + 1}`) : active ? "Active Step" : `Step ${i + 1}`}</span>
-                  </div>
-                  <p className="text-sm leading-relaxed">
+                  <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${active ? "bg-accent text-white" : "bg-foreground text-background"}`}>{i + 1}</span>
+                  <p className="min-w-0 flex-1 text-sm leading-relaxed">
                     {splitStepTimes(step).map((p, k) =>
                       "seconds" in p ? (
                         <button

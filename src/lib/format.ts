@@ -1,4 +1,5 @@
 import type { Ingredient } from "./types";
+import { NUMBER_PATTERN, numberValue, parseWritten, type Unit } from "./units";
 
 const FRACTIONS: [number, string][] = [
   [0.25, "¼"],
@@ -27,6 +28,29 @@ function exact(n: number): string {
 }
 
 export type UnitMode = "cups" | "grams" | "ml";
+
+/** Rows typed in the editor are stored as "1 tsp"; Hebrew recipes show the Hebrew word. */
+const HEBREW_UNITS: Record<Unit, [string, string]> = { g: ["גרם", "גרם"], ml: ["מ״ל", "מ״ל"], cups: ["כוס", "כוסות"], tbsp: ["כף", "כפות"], tsp: ["כפית", "כפיות"], oz: ["אונקיה", "אונקיות"], pcs: ["", ""] };
+
+/** The amount as the source wrote it. When scaled, every number in it is multiplied. */
+export function formatOriginal(ing: Ingredient, language: string, factor = 1): string {
+  // Some saved recipes keep the whole line in "original": the name is shown separately, so drop it from the amount.
+  const text = (ing.name ? ing.original.replace(ing.name, "") : ing.original).trim();
+  const typed = /^([\d.,/]+) (g|ml|cups|tbsp|tsp|oz|pcs)$/.exec(text);
+  if (typed) {
+    const n = (numberValue(typed[1]) ?? 0) * factor;
+    const unit = typed[2] as Unit;
+    const word = language === "he" ? HEBREW_UNITS[unit][n > 1 ? 1 : 0] : unit === "pcs" ? "" : unit;
+    return [factor === 1 ? typed[1] : exact(n), word].filter(Boolean).join(" ");
+  }
+  if (factor === 1) return text;
+  // Percentages ("38%") describe the product and are never scaled.
+  const numbers = new RegExp(`(?<![\\d.,])(?:${NUMBER_PATTERN})(?![\\d.,]*%)`, "g");
+  if (/[\d¼½¾⅓⅔]/.test(text)) return text.replace(numbers, (m) => exact((numberValue(m) ?? 0) * factor));
+  // No digits ("כוס", "חצי כוס"): put the scaled number in front of the unit.
+  const written = parseWritten(text);
+  return written ? `${exact(written.amount * factor)} ${text.replace(/^(חצי|רבע)\s*/, "")}` : text;
+}
 
 /**
  * One amount in the chosen unit, multiplied by `factor` when the recipe is scaled.

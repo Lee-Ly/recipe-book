@@ -2,10 +2,12 @@ import { convertIngredients, type ConvertInput } from "./convert";
 import { normalizeDraft } from "./gemini";
 import { extensionForType, saveImage } from "./store";
 import { parsePublicUrl, safeFetch } from "./safe-fetch";
+import { shrinkImage } from "./shrink-image";
 import type { RecipeDraft } from "./types";
 import { UNITS, type Unit } from "./units";
 
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+/** Larger than this is refused; anything smaller is made lighter before it is stored. */
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 
 export interface RecipeForm {
   draft: RecipeDraft;
@@ -13,6 +15,8 @@ export interface RecipeForm {
   imageUrl: string;
   removeImage: boolean;
   file: File | null;
+  /** A newly imported recipe replacing a saved one from the same link */
+  override: boolean;
   /** null when the form did not send notes */
   notes: string | null;
 }
@@ -60,6 +64,7 @@ export async function readRecipeForm(req: Request): Promise<RecipeForm> {
     sourceUrl: typeof parsed.sourceUrl === "string" ? parsed.sourceUrl : "",
     imageUrl: typeof parsed.imageUrl === "string" ? parsed.imageUrl : "",
     removeImage: parsed.removeImage === true,
+    override: parsed.override === true,
     notes: typeof parsed.notes === "string" ? parsed.notes.slice(0, 5000) : null,
     file: file instanceof File && file.size > 0 ? file : null,
   };
@@ -74,16 +79,18 @@ export async function storeImageFor(
     if (input.file) {
       const ext = extensionForType(input.file.type);
       if (!ext) return { name: null, warning: "The photo must be a JPG, PNG, WebP or GIF." };
-      if (input.file.size > MAX_IMAGE_BYTES) return { name: null, warning: "The photo is larger than 8 MB." };
-      return { name: await saveImage(recipeId, Buffer.from(await input.file.arrayBuffer()), ext), warning: null };
+      if (input.file.size > MAX_IMAGE_BYTES) return { name: null, warning: "The photo is larger than 25 MB." };
+      const image = await shrinkImage(Buffer.from(await input.file.arrayBuffer()), ext);
+      return { name: await saveImage(recipeId, image.data, image.ext), warning: null };
     }
     if (input.imageUrl) {
       const res = await safeFetch(parsePublicUrl(input.imageUrl));
       const ext = extensionForType(res.headers.get("content-type") ?? "");
       if (!res.ok || !ext) return { name: null, warning: "Couldn't download the photo from the link." };
       const data = Buffer.from(await res.arrayBuffer());
-      if (data.length > MAX_IMAGE_BYTES) return { name: null, warning: "The photo is larger than 8 MB." };
-      return { name: await saveImage(recipeId, data, ext), warning: null };
+      if (data.length > MAX_IMAGE_BYTES) return { name: null, warning: "The photo is larger than 25 MB." };
+      const image = await shrinkImage(data, ext);
+      return { name: await saveImage(recipeId, image.data, image.ext), warning: null };
     }
   } catch {
     return { name: null, warning: "Couldn't save the photo." };

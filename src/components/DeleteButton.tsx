@@ -23,7 +23,7 @@ export default function DeleteButton({ id, title }: { id: string; title: string 
 
   return (
     <>
-      <button type="button" onClick={() => setAsking(true)} className="self-start py-1 text-xs font-bold text-red-600 transition hover:underline active:underline">
+      <button type="button" onClick={() => setAsking(true)} className="w-full rounded-xl px-3.5 py-2.5 text-xs font-bold text-red-600 transition hover:underline active:underline">
         Delete recipe
       </button>
       <ConfirmDialog open={asking} title={`Delete "${title}"?`} message="This can't be undone." busy={busy} onConfirm={remove} onCancel={() => setAsking(false)} />

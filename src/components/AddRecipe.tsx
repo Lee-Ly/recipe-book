@@ -5,7 +5,7 @@ import type { Category } from "@/lib/categories";
 import type { ExtractResult, RecipeDraft } from "@/lib/types";
 import BackButton from "./BackButton";
 import { LinkIcon } from "./icons";
-import RecipeForm from "./RecipeForm";
+import RecipeForm, { type SavedSource } from "./RecipeForm";
 import SiteHeader from "./SiteHeader";
 import { btnPrimary, panelCls } from "./ui";
 
@@ -37,7 +37,7 @@ async function requestExtract(url: string, text: string): Promise<ExtractResult>
 const darkField =
   "w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-base text-background outline-none transition placeholder:text-muted-2 focus:border-accent";
 
-export default function AddRecipe({ initialUrl = "", initialText = "", categories, tagPool }: { initialUrl?: string; initialText?: string; categories: Category[]; tagPool: string[] }) {
+export default function AddRecipe({ initialUrl = "", initialText = "", categories, tagPool, saved = [] }: { saved?: SavedSource[]; initialUrl?: string; initialText?: string; categories: Category[]; tagPool: string[] }) {
   const autoStart = !!(initialUrl || initialText);
   const [url, setUrl] = useState(initialUrl);
   const [text, setText] = useState(initialText);
@@ -124,6 +124,7 @@ export default function AddRecipe({ initialUrl = "", initialText = "", categorie
         <RecipeForm
           key={round}
           mode={{ kind: "create" }}
+          saved={saved}
           categories={categories}
           tagPool={tagPool}
           initial={

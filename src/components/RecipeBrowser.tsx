@@ -186,18 +186,16 @@ export default function RecipeBrowser({ recipes, categories, initialQuery = "", 
                       </div>
                     )}
                   </div>
-                  <h3 dir="auto" className="mt-2.5 line-clamp-2 text-sm font-bold leading-snug transition group-hover:text-accent group-active:text-accent">
+                  <h3 dir="auto" className="mt-2.5 line-clamp-2 min-h-[2.75em] text-sm font-bold leading-snug transition group-hover:text-accent group-active:text-accent">
                     {r.title}
                   </h3>
-                  {r.author && (
-                    <p dir={r.language === "he" ? "rtl" : "ltr"} className="mt-0.5 truncate text-xs font-light text-muted">
-                      <bdi>{r.author}</bdi>
-                    </p>
-                  )}
-                  <p dir={r.language === "he" ? "rtl" : "ltr"} className="mt-2 flex flex-wrap gap-1">
-                    {r.categories[0] && <span className={categoryBadge}>{categoryName(categories, r.categories[0], r.language)}</span>}
+                  <p dir={r.language === "he" ? "rtl" : "ltr"} className="mt-0.5 h-4 truncate text-xs font-light text-muted">
+                    <bdi>{r.author}</bdi>
+                  </p>
+                  <p dir={r.language === "he" ? "rtl" : "ltr"} className="mt-2 flex h-[42px] flex-wrap content-start gap-1 overflow-hidden leading-[15px]">
+                    {r.categories[0] && <span className={`${categoryBadge} max-w-full truncate`}>{categoryName(categories, r.categories[0], r.language)}</span>}
                     {r.tags.slice(0, 3).map((t) => (
-                      <span key={t} className={tagBadge}>
+                      <span key={t} className={`${tagBadge} max-w-full truncate`}>
                         {t}
                       </span>
                     ))}
