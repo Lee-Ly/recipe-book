@@ -11,7 +11,7 @@ export const searchCls =
   "w-full rounded-xl border border-line bg-accent-soft py-2.5 ps-10 pe-9 text-base text-foreground outline-none transition placeholder:text-muted-2 focus:border-foreground focus:bg-card";
 
 /** Small uppercase label above a field. */
-export const fieldLabel = "mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted";
+export const fieldLabel = "mb-1.5 block text-[12px] font-bold uppercase tracking-wider text-muted";
 
 const btn = "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition disabled:pointer-events-none";
 
@@ -32,7 +32,7 @@ export const btnIcon =
   "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line text-muted transition hover:border-accent active:border-accent disabled:opacity-50";
 
 /** Small orange text link (Paste Bulk List, Accept all). */
-export const btnText = "text-[11px] font-bold text-accent hover:underline active:underline disabled:opacity-50";
+export const btnText = "text-[12px] font-bold text-accent hover:underline active:underline disabled:opacity-50";
 
 /** Dashed full-width add button (Add Ingredient, Add Step). */
 export const btnDashed =
@@ -53,14 +53,14 @@ export function categoryToggle(active: boolean): string {
 }
 
 /** A recipe's category on a card. */
-export const categoryBadge = "inline-block rounded-md bg-foreground/8 px-2 py-0.5 text-[10px] font-semibold text-foreground";
+export const categoryBadge = "inline-block rounded-md bg-foreground/8 px-2 py-0.5 text-[11px] font-semibold text-foreground";
 
 /** A recipe's tag on a card: regular text, no border. */
-export const tagBadge = "inline-block rounded-md bg-accent-soft px-2 py-0.5 text-[10px] font-normal text-chip-text";
+export const tagBadge = "inline-block rounded-md bg-accent-soft px-2 py-0.5 text-[11px] font-normal text-chip-text";
 
 /** Category and tag badges on the recipe page. */
-export const categoryPill = "rounded-lg bg-foreground px-2.5 py-1 text-[11px] font-bold text-background";
-export const tagPill = "rounded-lg border border-line bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-ink-2";
+export const categoryPill = "rounded-lg bg-foreground px-2.5 py-1 text-[12px] font-bold text-background";
+export const tagPill = "rounded-lg border border-line bg-accent-soft px-2.5 py-1 text-[12px] font-semibold text-ink-2";
 
 /** Recipe cards and step cards. */
 export const cardCls = "rounded-2xl border border-line bg-card transition hover:border-foreground active:border-foreground";

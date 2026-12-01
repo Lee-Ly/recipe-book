@@ -138,7 +138,7 @@ export default function RecipeBrowser({ recipes, categories, initialQuery = "", 
               {resume.image ? <img src={`/api/img/${resume.image}`} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-lg opacity-60">🍽️</div>}
             </div>
             <div className="min-w-0">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-accent">המשך מתכון</span>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-accent">המשך מתכון</span>
               <h3 dir="auto" className="truncate text-sm font-bold">
                 {resume.title}
               </h3>

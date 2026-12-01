@@ -85,7 +85,7 @@ export default function AccessSettings({ initial }: { initial: State }) {
       <section className={`${panelCls} space-y-3 p-4`}>
         <div>
           <h2 className="text-sm font-bold">Friends&apos; access is {state.enabled ? "on" : "off"}</h2>
-          <p className="text-[11px] text-muted">
+          <p className="text-[12px] text-muted">
             Friends who enter the friends&apos; password can view all the recipes. They can&apos;t change anything, and they don&apos;t see your notes or favorites. Your own password still gives you full access.
           </p>
         </div>
@@ -119,7 +119,7 @@ export default function AccessSettings({ initial }: { initial: State }) {
                 Copy invitation (address and password)
               </button>
             ) : (
-              <p className="text-[11px] text-muted">This password is kept and works again when you turn access on.</p>
+              <p className="text-[12px] text-muted">This password is kept and works again when you turn access on.</p>
             )}
           </div>
         )}
@@ -128,7 +128,7 @@ export default function AccessSettings({ initial }: { initial: State }) {
       <section className={`${panelCls} space-y-3 p-4`}>
         <div>
           <h2 className="text-sm font-bold">{state.password ? "Change the password" : "Turn on friends' access"}</h2>
-          <p className="text-[11px] text-muted">{state.password ? "Changing it signs every friend out until they enter the new password." : "Choose a password to give to your friends (at least 6 characters), or let the site make one."}</p>
+          <p className="text-[12px] text-muted">{state.password ? "Changing it signs every friend out until they enter the new password." : "Choose a password to give to your friends (at least 6 characters), or let the site make one."}</p>
         </div>
         <form
           className="flex items-center gap-2"

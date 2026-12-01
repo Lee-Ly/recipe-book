@@ -34,6 +34,18 @@
   --font-sans: var(--font-dm-sans), var(--font-open-sans);
 }
 
+/* Text sizes: every one is 1px larger than Tailwind's own. Sizes written as text-[..px] in the pages are set there. */
+@theme {
+  --text-xs: 0.8125rem; /* 13px */
+  --text-sm: 0.9375rem; /* 15px */
+  --text-base: 1.0625rem; /* 17px */
+  --text-lg: 1.1875rem; /* 19px */
+  --text-xl: 1.3125rem; /* 21px */
+  --text-2xl: 1.5625rem; /* 25px */
+  --text-3xl: 1.9375rem; /* 31px */
+  --text-5xl: 3.0625rem; /* 49px */
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0f1114;
@@ -53,6 +65,7 @@
 }
 
 body {
+  font-size: 1.0625rem; /* 17px for text without its own size */
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-dm-sans), var(--font-open-sans), "Segoe UI", Arial, "Arial Hebrew", sans-serif;

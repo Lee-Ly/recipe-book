@@ -63,7 +63,7 @@ export default function TileSelect({
         <span className="min-w-0">
           <bdi>{current?.label}</bdi>
           {current?.hint && (
-            <span className="ms-1.5 text-[10px] font-medium text-muted">
+            <span className="ms-1 inline-block whitespace-nowrap text-[9px] font-medium text-muted">
               <bdi>{current.hint}</bdi>
             </span>
           )}
@@ -84,7 +84,7 @@ export default function TileSelect({
                     onChange(o.value);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-start text-sm transition ${selected ? "bg-accent-soft font-bold" : "font-medium hover:bg-accent-soft active:bg-accent-soft"}`}
+                  className={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-start text-[14px] transition ${selected ? "bg-accent-soft font-bold" : "font-medium hover:bg-accent-soft active:bg-accent-soft"}`}
                 >
                   <span>
                     <bdi>{o.label}</bdi>

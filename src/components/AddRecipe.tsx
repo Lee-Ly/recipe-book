@@ -104,7 +104,7 @@ export default function AddRecipe({ initialUrl = "", initialText = "", categorie
           {showText ? (
             <textarea id="text" dir="auto" rows={4} aria-label="Recipe text" placeholder="Paste the recipe text here, for example the author's comment" value={text} onChange={(e) => setText(e.target.value)} className={`${darkField} leading-relaxed`} />
           ) : (
-            <button type="button" onClick={() => setShowText(true)} className="text-[11px] font-bold text-accent hover:underline">
+            <button type="button" onClick={() => setShowText(true)} className="text-[12px] font-bold text-accent hover:underline">
               Or paste the recipe text instead
             </button>
           )}

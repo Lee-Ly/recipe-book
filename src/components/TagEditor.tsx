@@ -57,7 +57,7 @@ export default function TagEditor({ tags, suggested, available, onChange }: Prop
 
       <div className="flex min-h-[26px] flex-wrap gap-1.5" aria-label="Accepted tags">
         {tags.length === 0 ? (
-          <span className="text-[11px] italic text-muted-2">No tags added yet</span>
+          <span className="text-[12px] italic text-muted-2">No tags added yet</span>
         ) : (
           tags.map((t) => (
             <span key={t} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold">
@@ -72,7 +72,7 @@ export default function TagEditor({ tags, suggested, available, onChange }: Prop
 
       {suggested.length > 0 && (
         <div className="space-y-1.5">
-          <p className="flex items-center justify-between text-[11px] font-medium text-muted">
+          <p className="flex items-center justify-between text-[12px] font-medium text-muted">
             <span>Suggested: tap a tag to accept it</span>
             <button type="button" className={btnText} onClick={() => onChange([...tags, ...suggested.filter((s) => !tags.includes(s))], [])}>
               Accept all

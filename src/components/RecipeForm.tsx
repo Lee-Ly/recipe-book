@@ -298,7 +298,7 @@ export default function RecipeForm({
 
         <div>
           <span className={fieldLabel}>Categories</span>
-          <p className="-mt-0.5 mb-2 text-[11px] text-muted">The type of food, for example cookies or soup. Used to browse recipes.</p>
+          <p className="-mt-0.5 mb-2 text-[12px] text-muted">The type of food, for example cookies or soup. Used to browse recipes.</p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Categories">
             {pickable.map((c) => {
               const on = selected.includes(c.id);
@@ -317,7 +317,7 @@ export default function RecipeForm({
 
         <div>
           <span className={fieldLabel}>Tags</span>
-          <p className="-mt-0.5 mb-2 text-[11px] text-muted">Keywords that describe this dish, for example spicy or 15 minutes. Used to search recipes.</p>
+          <p className="-mt-0.5 mb-2 text-[12px] text-muted">Keywords that describe this dish, for example spicy or 15 minutes. Used to search recipes.</p>
           <TagEditor
             tags={tags}
             suggested={suggested}
@@ -354,11 +354,11 @@ export default function RecipeForm({
             <input type="number" inputMode="numeric" min="1" value={servings} onChange={(e) => setServings(e.target.value)} className={inputCls} />
           </label>
         </div>
-        <p className="text-[11px] text-muted">Cook min is the baking or cooking time only, not preparation.</p>
+        <p className="text-[12px] text-muted">Cook min is the baking or cooking time only, not preparation.</p>
         <div>
           <span className={fieldLabel}>Pan size (for baking)</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <select aria-label="Pan shape" value={panShape} onChange={(e) => setPanShape(e.target.value as Pan["shape"] | "")} className={`${inputCls} w-auto`}>
+          <div className="flex items-center gap-1.5">
+            <select aria-label="Pan shape" value={panShape} onChange={(e) => setPanShape(e.target.value as Pan["shape"] | "")} className={`${inputCls} !w-auto shrink-0 !px-2`}>
               <option value="">No pan</option>
               {PAN_SHAPES.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -368,11 +368,11 @@ export default function RecipeForm({
             </select>
             {panShape && (
               <>
-                <input aria-label={panShape === "round" ? "Diameter in cm" : panShape === "square" ? "Side in cm" : "Length in cm"} type="number" inputMode="decimal" min="1" step="any" placeholder={panShape === "round" ? "Diameter" : panShape === "square" ? "Side" : "Length"} value={panA} onChange={(e) => setPanA(e.target.value)} className={`${inputCls} w-28`} />
+                <input aria-label={panShape === "round" ? "Diameter in cm" : panShape === "square" ? "Side in cm" : "Length in cm"} type="number" inputMode="decimal" min="1" step="any" placeholder={panShape === "round" ? "Diameter" : panShape === "square" ? "Side" : "Length"} value={panA} onChange={(e) => setPanA(e.target.value)} className={`${inputCls} !w-auto min-w-0 max-w-28 flex-1 !px-2 text-center placeholder:text-xs`} />
                 {panShape === "rect" && (
                   <>
                     <span className="text-muted">×</span>
-                    <input aria-label="Width in cm" type="number" inputMode="decimal" min="1" step="any" placeholder="Width" value={panB} onChange={(e) => setPanB(e.target.value)} className={`${inputCls} w-28`} />
+                    <input aria-label="Width in cm" type="number" inputMode="decimal" min="1" step="any" placeholder="Width" value={panB} onChange={(e) => setPanB(e.target.value)} className={`${inputCls} !w-auto min-w-0 max-w-28 flex-1 !px-2 text-center placeholder:text-xs`} />
                   </>
                 )}
                 <span className="text-xs font-bold text-muted">cm</span>
@@ -390,7 +390,7 @@ export default function RecipeForm({
             Paste Bulk List
           </button>
         </div>
-        <p className="text-[11px] text-muted">Type one amount and unit. Cups, grams and ml are worked out for you when you save.</p>
+        <p className="text-[12px] text-muted">Type one amount and unit. Cups, grams and ml are worked out for you when you save.</p>
 
         {bulkOpen && (
           <div className={`${rowCls} space-y-2 p-3`}>
@@ -435,7 +435,7 @@ export default function RecipeForm({
       <div className={`${panelCls} space-y-3 p-4`}>
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold">Method Steps</h2>
-          <span className="text-[10px] text-muted">Time phrases auto-create timers</span>
+          <span className="text-[11px] text-muted">Time phrases auto-create timers</span>
         </div>
 
         <div className="space-y-2.5">
@@ -454,7 +454,7 @@ export default function RecipeForm({
                   </button>
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-md bg-foreground text-[11px] text-background">{i + 1}</span>
+                  <span className="flex h-5 w-5 items-center justify-center rounded-md bg-foreground text-[12px] text-background">{i + 1}</span>
                 </span>
               </div>
               <textarea aria-label={`Step ${i + 1}`} dir="auto" rows={2} placeholder="Describe this cooking step..." value={s} onChange={(e) => setStep(i, e.target.value)} className="w-full rounded-lg border border-line bg-accent-soft/70 p-2.5 text-base leading-relaxed outline-none transition focus:border-foreground focus:bg-card" />

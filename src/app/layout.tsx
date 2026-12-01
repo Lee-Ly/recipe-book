@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   title: "My Recipe Book",
   description: "A personal recipe book",
   robots: { index: false, follow: false },
-  icons: { icon: "/pwa-icon/192", apple: "/pwa-icon/180" },
+  icons: { apple: "/pwa-icon/180" },
   appleWebApp: { capable: true, title: "Recipes", statusBarStyle: "default" },
 };
 

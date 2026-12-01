@@ -10,7 +10,7 @@ import { btnDark, inputCls, panelCls, rowCls } from "./ui";
 type Pending = { kind: "category"; id: string; name: string; count: number } | { kind: "tag"; name: string; count: number };
 
 const nameField = "min-w-0 flex-1 rounded-lg bg-transparent px-1.5 py-1.5 text-sm font-medium text-foreground outline-none transition focus:bg-accent-soft";
-const countBadge = "min-w-7 rounded-md bg-accent-soft px-2 py-0.5 text-center text-[11px] font-bold tabular-nums text-muted";
+const countBadge = "min-w-7 rounded-md bg-accent-soft px-2 py-0.5 text-center text-[12px] font-bold tabular-nums text-muted";
 const trashBtn = "p-1 text-muted-2 transition hover:text-rose-600 active:text-rose-600";
 
 /** Add, rename and delete the categories (types of food) and tags (keywords) available on the site. */
@@ -63,7 +63,7 @@ export default function ManageTaxonomy({
       <section className={`${panelCls} space-y-3 p-4`}>
         <div>
           <h2 className="text-sm font-bold">Categories</h2>
-          <p className="text-[11px] text-muted">The type of food (cookies, soup, dessert...). Recipes are browsed by category.</p>
+          <p className="text-[12px] text-muted">The type of food (cookies, soup, dessert...). Recipes are browsed by category.</p>
         </div>
 
         <form
@@ -106,7 +106,7 @@ export default function ManageTaxonomy({
               </button>
             </li>
           ))}
-          {tax.categories.length === 0 && <li className="text-[11px] italic text-muted-2">No categories yet</li>}
+          {tax.categories.length === 0 && <li className="text-[12px] italic text-muted-2">No categories yet</li>}
         </ul>
       </section>
 
@@ -114,7 +114,7 @@ export default function ManageTaxonomy({
       <section className={`${panelCls} space-y-3 p-4`}>
         <div>
           <h2 className="text-sm font-bold">Tags</h2>
-          <p className="text-[11px] text-muted">Keywords that describe a dish (spicy, 15 minutes...). Used to search and offered when you add a recipe.</p>
+          <p className="text-[12px] text-muted">Keywords that describe a dish (spicy, 15 minutes...). Used to search and offered when you add a recipe.</p>
         </div>
 
         <form
@@ -157,7 +157,7 @@ export default function ManageTaxonomy({
               </button>
             </li>
           ))}
-          {tax.tags.length === 0 && <li className="text-[11px] italic text-muted-2">No tags yet</li>}
+          {tax.tags.length === 0 && <li className="text-[12px] italic text-muted-2">No tags yet</li>}
         </ul>
       </section>
 

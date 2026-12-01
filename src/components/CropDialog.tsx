@@ -82,7 +82,7 @@ export default function CropDialog({ src, onDone, onCancel }: { src: string; onD
           Zoom
           <input type="range" min="1" max="4" step="0.01" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-full accent-accent" />
         </label>
-        <p className="text-[11px] text-muted">Drag the photo to move it.</p>
+        <p className="text-[12px] text-muted">Drag the photo to move it.</p>
         {error && (
           <p role="alert" className="text-xs font-semibold text-red-600">
             {error}

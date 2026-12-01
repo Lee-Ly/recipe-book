@@ -11,7 +11,7 @@ function clock(ms: number): string {
   return `${m}:${s}`;
 }
 
-const small = "rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition";
+const small = "rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition";
 
 function TimerCard({ t }: { t: Timer }) {
   const paused = t.endsAt == null && !t.done;
@@ -24,7 +24,7 @@ function TimerCard({ t }: { t: Timer }) {
       }`}
     >
       <div className="min-w-0">
-        <span dir="auto" className="block truncate text-[10px] font-bold uppercase tracking-wider text-muted-2">
+        <span dir="auto" className="block truncate text-[11px] font-bold uppercase tracking-wider text-muted-2">
           {t.label}
         </span>
         <span className={`text-lg font-bold tabular-nums ${t.done ? "animate-pulse text-accent" : paused ? "opacity-60" : ""}`}>{t.done ? "DONE!" : clock(t.leftMs)}</span>

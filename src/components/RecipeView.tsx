@@ -196,10 +196,10 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {details.map((d) => (
             <div key={d.label} className="rounded-xl border border-line bg-accent-soft px-3 py-2">
-              <dt className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+              <dt className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
                 {d.label}
                 {d.control === "pan" && (
-                  <button type="button" aria-label={he ? "איך מחושבת ההמרה" : "How the conversion works"} aria-expanded={panHelp} onClick={() => setPanHelp(!panHelp)} className="flex h-4 w-4 items-center justify-center rounded-full border border-line-strong bg-card text-[10px] font-bold text-muted">
+                  <button type="button" aria-label={he ? "איך מחושבת ההמרה" : "How the conversion works"} aria-expanded={panHelp} onClick={() => setPanHelp(!panHelp)} className="flex h-4 w-4 items-center justify-center rounded-full border border-line-strong bg-card text-[11px] font-bold text-muted">
                     i
                   </button>
                 )}
@@ -213,7 +213,7 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
                   <bdi>{d.value}</bdi>
                 )}
                 {d.control === "people" && recipe.servings && people !== recipe.servings && (
-                  <span className="mt-0.5 block text-[10px] font-medium text-muted">
+                  <span className="mt-0.5 block text-[11px] font-medium text-muted">
                     <bdi>{`${he ? "מקורי" : "Original"}: ${recipe.servings}`}</bdi>
                   </span>
                 )}
@@ -241,10 +241,10 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className={sectionTitle}>{labels.ingredients}</h2>
-              <span className="text-[11px] font-medium tabular-nums text-muted">{progress}</span>
+              <span className="text-[12px] font-medium tabular-nums text-muted">{progress}</span>
             </div>
             <div className="flex items-center gap-2" dir="ltr">
-              <div className="inline-flex rounded-lg border border-line bg-card p-0.5 text-[11px] font-bold" role="group">
+              <div className="inline-flex rounded-lg border border-line bg-card p-0.5 text-[12px] font-bold" role="group">
                 {UNITS.map((u) => (
                   <button
                     key={u}
@@ -272,15 +272,15 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
                     role="checkbox"
                     aria-checked={on}
                     onClick={() => toggle(i)}
-                    className={`flex w-full select-none items-center gap-2.5 rounded-lg py-1.5 text-start transition ${on ? "opacity-50" : "active:bg-card"}`}
+                    className={`flex w-full select-none items-start gap-2.5 rounded-lg py-1.5 text-start transition ${on ? "opacity-50" : "active:bg-card"}`}
                   >
                     <span aria-hidden className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition ${on ? "border-foreground bg-foreground text-background" : "border-line-strong bg-card"}`}>
                       {on && <CheckIcon className="h-3.5 w-3.5" />}
                     </span>
-                    <span className="min-w-0 flex-1 text-sm">
+                    <span className="min-w-0 flex-1 text-[15px] leading-5">
                       {amount && (
                         <>
-                          <bdi className="text-xs font-bold tabular-nums text-accent">{amount}</bdi>{" "}
+                          <bdi className="font-bold tabular-nums text-accent">{amount}</bdi>{" "}
                         </>
                       )}
                       <span className={`font-normal ${on ? "text-muted line-through" : "text-foreground"}`}>{ing.name}</span>
@@ -290,9 +290,9 @@ export default function RecipeView({ recipe, categories, shareToken, readOnly = 
               );
             })}
           </ul>
-          {unit && recipe.ingredients.some((i) => i.converted) && <p className="text-[11px] text-muted">{labels.estimate}</p>}
+          {unit && recipe.ingredients.some((i) => i.converted) && <p className="text-[12px] text-muted">{labels.estimate}</p>}
           {factor !== 1 && (
-            <p className="text-[11px] text-muted">
+            <p className="text-[12px] text-muted">
               <bdi>×{Math.round(factor * 100) / 100}</bdi>
               {seasoningsAdjusted ? (he ? " · מלח ותבלינים הוגדלו עד ×1.5 בלבד. טעמו והתאימו." : " · Salt and spices grow by 1.5x at most. Taste and adjust.") : ""}
             </p>
