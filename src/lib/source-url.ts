@@ -1,12 +1,17 @@
-/** Two links to the same page compare equal: no "www", tracking parameters, "#..." or trailing slash. */
+/**
+ * Two links to the same page compare equal: no "www", no "#...", no trailing slash, and nothing after the "?"
+ * (that part is tracking and can change). An Instagram post is its code alone, so /p/ and /reel/ and a username
+ * in the path are the same post.
+ */
 export function sourceKey(raw: string): string {
   try {
     const url = new URL(raw.trim());
-    for (const name of [...url.searchParams.keys()]) if (/^(utm_|igsh|igshid|fbclid|gclid|mibextid|si$)/i.test(name)) url.searchParams.delete(name);
-    url.searchParams.sort();
-    const path = url.pathname.replace(/\/+$/, "");
-    const query = url.searchParams.toString();
-    return `${url.hostname.replace(/^(www|m)\./i, "").toLowerCase()}${path}${query ? `?${query}` : ""}`;
+    const host = url.hostname.replace(/^(www|m)\./i, "").toLowerCase();
+    if (host === "instagram.com") {
+      const code = /\/(?:p|reels?|tv)\/([\w-]+)/.exec(url.pathname)?.[1];
+      if (code) return `instagram.com/p/${code}`;
+    }
+    return `${host}${url.pathname.replace(/\/+$/, "")}`;
   } catch {
     return "";
   }

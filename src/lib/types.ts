@@ -21,7 +21,7 @@ export interface RecipeDraft {
   title: string;
   /** ISO code of the recipe's language: "he", "en", ... */
   language: string;
-  /** Who made the recipe: "@instagram_name", a website name, or typed by hand. Empty when unknown. */
+  /** Who made the recipe: "instagram_name", a website name, or typed by hand. Empty when unknown. */
   author: string;
   ingredients: Ingredient[];
   steps: string[];

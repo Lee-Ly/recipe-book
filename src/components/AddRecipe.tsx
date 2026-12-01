@@ -125,6 +125,10 @@ export default function AddRecipe({ initialUrl = "", initialText = "", categorie
           key={round}
           mode={{ kind: "create" }}
           saved={saved}
+          onDiscard={() => {
+            setResult(null);
+            setRound((n) => n + 1);
+          }}
           categories={categories}
           tagPool={tagPool}
           initial={

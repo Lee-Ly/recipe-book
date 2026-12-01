@@ -14,7 +14,7 @@ import CropDialog from "./CropDialog";
 import DuplicateDialog from "./DuplicateDialog";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from "./icons";
 import TagEditor from "./TagEditor";
-import { btnDashed, btnGhost, btnText, categoryToggle, fieldLabel, inputCls, panelCls, rowCls } from "./ui";
+import { btnDark, btnDashed, btnGhost, btnText, categoryToggle, fieldLabel, inputCls, panelCls, rowCls } from "./ui";
 
 export interface FormInitial extends RecipeDraft {
   sourceUrl: string;
@@ -90,8 +90,11 @@ export default function RecipeForm({
   tagPool,
   formId = "recipe-form",
   saved = [],
+  onDiscard,
 }: {
   saved?: SavedSource[];
+  /** Called when the owner cancels an import that is already saved (the import is thrown away) */
+  onDiscard?: () => void;
   initial: FormInitial;
   mode: Mode;
   categories: Category[];
@@ -116,10 +119,24 @@ export default function RecipeForm({
   const [tags, setTags] = useState<string[]>(editing ? initial.tags : []);
   const [suggested, setSuggested] = useState<string[]>(editing ? [] : initial.tags);
   const [selected, setSelected] = useState<string[]>(initial.categories);
+  // The site's categories, plus any made from this screen.
+  const [cats, setCats] = useState<Category[]>(categories);
+  const [newCategory, setNewCategory] = useState("");
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
   const [cropping, setCropping] = useState(false);
-  const [duplicate, setDuplicate] = useState<SavedSource | null>(null);
+  // A link that is already saved is noticed as soon as it is imported; the answer is used when saving.
+  const findSaved = (link: string) => {
+    const key = sourceKey(link);
+    return key ? saved.find((r) => sourceKey(r.sourceUrl) === key) : undefined;
+  };
+  const [importMatch] = useState(() => (!editing && initial.sourceUrl ? findSaved(initial.sourceUrl) : undefined));
+  const [duplicate, setDuplicate] = useState<SavedSource | null>(importMatch ?? null);
+  const [asking, setAsking] = useState<"import" | "save">(importMatch ? "import" : "save");
+  const [replacing, setReplacing] = useState<SavedSource | null>(null);
+  const [keepBoth, setKeepBoth] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -132,7 +149,7 @@ export default function RecipeForm({
   const cropSrc = shownImage && shownImage === initial.remoteImageUrl ? `/api/image-proxy?url=${encodeURIComponent(shownImage)}` : shownImage;
   const he = initial.language === "he";
   // The recipe's own categories that no longer exist in the list are still shown, so nothing is lost silently.
-  const pickable = [...categories, ...selected.filter((id) => !categories.some((c) => c.id === id)).map((id) => ({ id, name: id }))];
+  const pickable = [...cats, ...selected.filter((id) => !cats.some((c) => c.id === id)).map((id) => ({ id, name: id }))];
 
   function setRow(i: number, patch: Partial<IngredientRow>) {
     // Changing an amount or unit means the other units must be recalculated when saving.
@@ -162,6 +179,27 @@ export default function RecipeForm({
     setBulkOpen(false);
   }
 
+  /** Adds a category to the site's list (it is saved at once, like on the management page) and selects it. */
+  async function addCategory() {
+    const name = newCategory.trim();
+    if (!name || addingCategory) return;
+    setAddingCategory(true);
+    setCategoryError("");
+    try {
+      const res = await fetch("/api/taxonomy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "addCategory", name }) });
+      if (!res.ok) throw new Error();
+      const tax = (await res.json()) as { categories: Category[] };
+      setCats(tax.categories);
+      const made = tax.categories.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
+      if (made) setSelected((cur) => (cur.includes(made.id) ? cur : [...cur, made.id]));
+      setNewCategory("");
+    } catch {
+      setCategoryError("Couldn't add the category.");
+    } finally {
+      setAddingCategory(false);
+    }
+  }
+
   function toggleCategory(id: string) {
     setSelected((cur) => (cur.includes(id) ? cur.filter((c) => c !== id) : [...cur, id]));
   }
@@ -169,10 +207,12 @@ export default function RecipeForm({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const key = sourceKey(sourceUrl);
-    const match = !editing && key ? saved.find((r) => sourceKey(r.sourceUrl) === key) : undefined;
-    if (match && title.trim()) setDuplicate(match);
-    else void save();
+    if (replacing) return void save(replacing.id);
+    const match = !editing && !keepBoth ? findSaved(sourceUrl) : undefined;
+    if (match && title.trim()) {
+      setAsking("save");
+      setDuplicate(match);
+    } else void save();
   }
 
   /** `overrideId`: the saved recipe this one replaces. */
@@ -234,6 +274,16 @@ export default function RecipeForm({
 
   return (
     <form id={formId} onSubmit={submit} className="space-y-5">
+      {replacing && (
+        <p role="status" className="flex items-center justify-between gap-3 rounded-xl border border-line bg-accent-soft px-3.5 py-2.5 text-xs font-semibold">
+          <span>
+            Saving will replace <bdi>{replacing.title}</bdi>.
+          </span>
+          <button type="button" onClick={() => setReplacing(null)} className={btnText}>
+            Undo
+          </button>
+        </p>
+      )}
       {error && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
           {error}
@@ -311,6 +361,32 @@ export default function RecipeForm({
               );
             })}
           </div>
+          <div className="mt-2 flex gap-2">
+            <input
+              dir="auto"
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter adds the category; it must not save the whole recipe.
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void addCategory();
+                }
+              }}
+              placeholder="New category"
+              aria-label="New category"
+              className={`${inputCls} min-w-0 flex-1 py-2`}
+            />
+            <button type="button" onClick={() => void addCategory()} disabled={addingCategory || !newCategory.trim()} className={btnDark}>
+              <PlusIcon className="h-3.5 w-3.5" />
+              Add
+            </button>
+          </div>
+          {categoryError && (
+            <p role="alert" className="mt-1 text-xs text-red-600">
+              {categoryError}
+            </p>
+          )}
           <Link href="/manage" className={`${btnText} mt-2 inline-block`}>
             Manage categories &amp; tags
           </Link>
@@ -474,7 +550,25 @@ export default function RecipeForm({
         <h2 className="text-sm font-bold">Notes</h2>
         <textarea aria-label="Notes" dir="auto" rows={4} placeholder="Your own notes about this recipe..." value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-line bg-card p-2.5 text-base leading-relaxed outline-none transition focus:border-foreground" />
       </div>
-      {duplicate && <DuplicateDialog title={duplicate.title} onOverride={() => void save(duplicate.id)} onKeepBoth={() => void save()} onCancel={() => setDuplicate(null)} />}
+      {duplicate && (
+        <DuplicateDialog
+          title={duplicate.title}
+          onOverride={() => {
+            if (asking === "save") return void save(duplicate.id);
+            setReplacing(duplicate);
+            setDuplicate(null);
+          }}
+          onKeepBoth={() => {
+            if (asking === "save") return void save();
+            setKeepBoth(true);
+            setDuplicate(null);
+          }}
+          onCancel={() => {
+            setDuplicate(null);
+            if (asking === "import") onDiscard?.();
+          }}
+        />
+      )}
       {cropping && cropSrc && (
         <CropDialog
           src={cropSrc}

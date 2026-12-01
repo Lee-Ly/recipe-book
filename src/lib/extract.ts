@@ -21,10 +21,26 @@ function readFacebookTitle(raw: string): { text: string; title: string } {
     .replace(/^[^|\n]*(?:views|reactions|comments|shares|צפיות|רגשות|תגובות|שיתופים)[^|\n]*\|\s*/i, "")
     .replace(/\s*\|[^|\n]{1,60}$/, "")
     .trim();
-  const firstLine = text.split("\n")[0] ?? "";
-  // The name usually comes before a dash or the end of the first sentence.
+  return { text, title: dishName(text) };
+}
+
+/** The dish name from a post's first line: it usually comes before a dash or the end of the first sentence. */
+function dishName(text: string): string {
+  const firstLine = text.split("\n").find((l) => l.trim()) ?? "";
   const title = firstLine.split(/\s+[–—-]\s+|\s*\|\s*|[!?.](?:\s|$)/)[0].trim();
-  return { text, title: (title || firstLine).slice(0, 80).trim() };
+  return (title || firstLine).slice(0, 80).trim();
+}
+
+/**
+ * Instagram's page title is `Name | Hebrew name on Instagram: "the caption"`, and the description holds the same
+ * caption again. The post is the longer of the two, once.
+ */
+function readInstagramPost(title: string, description: string): { text: string; title: string } {
+  const marks = /[‎‏]/g;
+  const inTitle = /(?:on Instagram|באינסטגרם)\s*:\s*["“]([\s\S]*?)["”]?\s*$/.exec(title.replace(marks, ""))?.[1]?.trim() ?? "";
+  const inDescription = cleanSocialCaption(description.replace(marks, ""));
+  const text = inTitle.length >= inDescription.length ? inTitle : inDescription;
+  return { text, title: dishName(text) };
 }
 
 /** The Instagram name, or the recipe's author or website, when it can be told. Empty otherwise (the owner can type it). */
@@ -32,8 +48,9 @@ function guessAuthor(url: URL | null, page: PageInfo | null): string {
   if (!url) return "";
   const host = url.hostname.replace(/^www\./, "");
   if (/(^|\.)instagram\.com$/.test(host)) {
-    const m = /[-–]\s*([\w.]+)\s+on\s+[A-Z][a-z]+\s+\d/.exec(page?.description ?? "");
-    return m ? `@${m[1]}` : "";
+    // "431 likes, 71 comments - user on Nov 10, 2026:" (in a Hebrew page: "- user ב-November 21, 2026:")
+    const m = /[-–]\s*([\w.]+)\s+(?:on|ב-)\s*[A-Z][a-z]+\s+\d/.exec((page?.description ?? "").replace(/[‎‏]/g, ""));
+    return m ? m[1] : "";
   }
   return isSocialHost(url.hostname) ? "" : page?.author || host;
 }
@@ -76,9 +93,12 @@ export async function extractRecipe(rawUrl: string, pastedText: string): Promise
 
   const social = url ? isSocialHost(url.hostname) : false;
   const facebook = url && /(^|\.)(facebook\.com|fb\.watch|fb\.com)$/i.test(url.hostname) && page?.title ? readFacebookTitle(page.title) : null;
+  const instagram = url && /(^|\.)instagram\.com$/i.test(url.hostname) && page ? readInstagramPost(page.title ?? "", page.description ?? "") : null;
+  const post = facebook ?? (instagram?.text ? instagram : null);
   const pasted = pastedText.trim();
   let source = pasted;
   if (!source && page?.recipeText) source = page.recipeText;
+  if (!source && instagram?.text) source = instagram.text;
   if (!source && page) {
     const caption = social ? cleanSocialCaption(page.description ?? "") : page.bodyText;
     // Facebook's description is a cut-off copy of what the title already holds: adding it would repeat the intro.
@@ -86,7 +106,7 @@ export async function extractRecipe(rawUrl: string, pastedText: string): Promise
     source = [facebook?.text ?? page.title, repeated ? "" : caption].filter(Boolean).join("\n");
   }
 
-  const fallbackTitle = facebook?.title ?? page?.title ?? "";
+  const fallbackTitle = post?.title ?? page?.title ?? "";
   let usedAi = false;
   let draft = parseWithRules(source, fallbackTitle);
 
@@ -103,8 +123,8 @@ export async function extractRecipe(rawUrl: string, pastedText: string): Promise
     notice = "No Gemini key is set, so a basic parser was used.";
   }
 
-  // Without the AI, the first line of a Facebook post is a whole sentence: use the dish name cut from it.
-  if (!draft.title || (facebook && !usedAi && !pasted)) draft.title = fallbackTitle;
+  // Without the AI, the first line of a post is a whole sentence: use the dish name cut from it.
+  if (!draft.title || (post && !usedAi && !pasted)) draft.title = fallbackTitle;
   if (!draft.author) draft.author = guessAuthor(url, page);
   const needsText = draft.ingredients.length === 0;
   if (needsText && !notice) {

@@ -19,6 +19,11 @@ const QTY = "\\d+(?:[.,]\\d+)?\\s*[¼½¾⅓⅔]|\\d+\\s*/\\s*\\d+|\\d+(?:[.,]\\
 /** amount, optional unit, optional "(70 גרם)", then the name. */
 const INGREDIENT_LINE = new RegExp(`^(${QTY})\\s*(${UNIT_WORD})?(?=\\s|$|\\()\\s*(?:\\(\\s*([^)]*?)\\s*\\))?\\s*(.*)$`, "i");
 
+/** "name - 100 גרם" or "name - 840 גרם / מ״ל": a second amount after a dash at the end of the line. */
+const DASH_AMOUNT = new RegExp(`^(.*?)\\s+[-–—]\\s+(\\d+(?:[.,]\\d+)?\\s*(?:${UNIT_WORD}))(?:\\s*/\\s*\\S+)?\\s*$`, "i");
+/** A line that starts with a unit and no number ("כף שמן"): one of that unit. */
+const UNIT_FIRST = /^(כף|כפית|כוס|קילו|ליטר)(?=\s)/;
+
 function parseQty(text: string): number | null {
   const t = text.trim();
   if (FRACTIONS[t] != null) return FRACTIONS[t];
@@ -46,18 +51,34 @@ function toUnit(word: string | undefined, qty: number): { unit: Unit; amount: nu
 /** "⅓ כוס ( 70 גרם) סוכר לבן" -> name "סוכר לבן", cups 0.33, grams 70. Missing units are worked out from a density table. */
 function parseIngredient(line: string): Ingredient {
   const plain: Ingredient = { name: line, original: "", cups: null, grams: null, ml: null, converted: false };
-  const m = INGREDIENT_LINE.exec(line);
+  // "חצי כוס סוכר - 100 גרם" and "סוכר - 100 גרם": the second amount after a dash, like the "(100 גרם)" written in brackets.
+  const dash = DASH_AMOUNT.exec(line);
+  const head = dash ? dash[1] : line;
+  let alt = dash ? dash[2].trim() : "";
+  let implicit = false;
+  let m = INGREDIENT_LINE.exec(head);
+  // "כפית מלח", "קילו קמח": a bare unit means one of it.
+  if (!m && UNIT_FIRST.test(head)) {
+    m = INGREDIENT_LINE.exec(`1 ${head}`);
+    implicit = true;
+  }
+  // "סוכר - 100 גרם": the amount is the part after the dash.
+  if (!m && alt) {
+    m = INGREDIENT_LINE.exec(`${alt} ${head}`);
+    alt = "";
+  }
   if (!m) return plain;
   const qty = parseQty(m[1]);
   if (qty == null || qty <= 0) return plain;
   const name = m[4].trim();
   if (!name) return plain;
+  const paren = m[3] || alt;
 
-  const out: Ingredient = { name, original: [m[1], m[2], m[3] ? `(${m[3]})` : ""].filter(Boolean).join(" "), cups: null, grams: null, ml: null, converted: false };
+  const out: Ingredient = { name, original: [implicit ? "" : m[1], m[2], paren ? `(${paren})` : ""].filter(Boolean).join(" "), cups: null, grams: null, ml: null, converted: false };
   const written: { unit: Unit; amount: number }[] = [];
   const main = toUnit(m[2], qty);
   if (main) written.push(main);
-  const inner = m[3] ? /^(\d+(?:[.,]\d+)?)\s*(\S+)$/.exec(m[3].trim()) : null;
+  const inner = paren ? /^(\d+(?:[.,]\d+)?)\s*(\S+)$/.exec(paren.trim()) : null;
   if (inner) {
     const extra = toUnit(inner[2], Number(inner[1].replace(",", ".")));
     if (extra) written.push(extra);
