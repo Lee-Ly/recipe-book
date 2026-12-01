@@ -1,4 +1,4 @@
-import { DEFAULT_CATEGORIES, isBakingName, type Category, type Taxonomy } from "./categories";
+import { childrenOf, DEFAULT_CATEGORIES, isBakingName, type Category, type Taxonomy } from "./categories";
 import type { Backend } from "./store-backend";
 import { localBackend } from "./store-local";
 import { createSupabaseBackend } from "./store-supabase";
@@ -92,7 +92,8 @@ export async function getTaxonomy(): Promise<Taxonomy> {
 }
 
 export type TaxonomyChange =
-  | { op: "addCategory"; name: string }
+  | { op: "addCategory"; name: string; parent?: string }
+  | { op: "setParent"; id: string; parent: string | null }
   | { op: "renameCategory"; id: string; name: string }
   | { op: "deleteCategory"; id: string }
   | { op: "addTag"; name: string }
@@ -108,7 +109,15 @@ export async function changeTaxonomy(change: TaxonomyChange): Promise<Taxonomy> 
 
   if (change.op === "addCategory") {
     const name = change.name.trim();
-    if (name && !tax.categories.some((c) => same(c.name, name))) tax.categories.push({ id: `c${Date.now().toString(36)}`, name, baking: isBakingName(name) });
+    // A subcategory goes under a top-level category only (one level).
+    const parent = tax.categories.find((c) => c.id === change.parent && !c.parent);
+    if (name && !tax.categories.some((c) => same(c.name, name))) tax.categories.push({ id: `c${Date.now().toString(36)}`, name, baking: isBakingName(name), ...(parent ? { parent: parent.id } : {}) });
+  } else if (change.op === "setParent") {
+    // Moves a category under a top-level one, or back to the top. Only a category without subcategories can go under another.
+    const c = tax.categories.find((x) => x.id === change.id);
+    const parent = change.parent ? tax.categories.find((x) => x.id === change.parent && !x.parent && x.id !== change.id) : undefined;
+    if (c && !change.parent) delete c.parent;
+    else if (c && parent && childrenOf(tax.categories, c.id).length === 0) c.parent = parent.id;
   } else if (change.op === "renameCategory") {
     const name = change.name.trim();
     const c = tax.categories.find((x) => x.id === change.id);
@@ -118,6 +127,8 @@ export async function changeTaxonomy(change: TaxonomyChange): Promise<Taxonomy> 
     }
   } else if (change.op === "deleteCategory") {
     tax.categories = tax.categories.filter((c) => c.id !== change.id);
+    // Its subcategories stay, as regular categories.
+    for (const c of tax.categories) if (c.parent === change.id) delete c.parent;
     for (const r of recipes) {
       if (r.categories.includes(change.id)) {
         r.categories = r.categories.filter((id) => id !== change.id);

@@ -9,7 +9,10 @@ export async function POST(req: Request) {
   let change: TaxonomyChange | null = null;
   switch (body?.op) {
     case "addCategory":
-      change = { op: "addCategory", name: s(body.name) };
+      change = { op: "addCategory", name: s(body.name), parent: s(body.parent) || undefined };
+      break;
+    case "setParent":
+      change = { op: "setParent", id: s(body.id), parent: s(body.parent) || null };
       break;
     case "renameCategory":
       change = { op: "renameCategory", id: s(body.id), name: s(body.name) };

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { shrinkFile } from "@/lib/browser-image";
-import { categoryName, type Category } from "@/lib/categories";
+import { categoryName, inOrder, type Category } from "@/lib/categories";
 import { PAN_SHAPES } from "@/lib/pan";
 import { sourceKey } from "@/lib/source-url";
 import type { Ingredient, Pan, RecipeDraft } from "@/lib/types";
@@ -122,6 +122,8 @@ export default function RecipeForm({
   // The site's categories, plus any made from this screen.
   const [cats, setCats] = useState<Category[]>(categories);
   const [newCategory, setNewCategory] = useState("");
+  // Top-level category a new one goes under ("" = a top-level category itself).
+  const [newParent, setNewParent] = useState("");
   const [addingCategory, setAddingCategory] = useState(false);
   const [categoryError, setCategoryError] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -186,7 +188,7 @@ export default function RecipeForm({
     setAddingCategory(true);
     setCategoryError("");
     try {
-      const res = await fetch("/api/taxonomy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "addCategory", name }) });
+      const res = await fetch("/api/taxonomy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "addCategory", name, parent: newParent }) });
       if (!res.ok) throw new Error();
       const tax = (await res.json()) as { categories: Category[] };
       setCats(tax.categories);
@@ -351,15 +353,28 @@ export default function RecipeForm({
           <span className={fieldLabel}>Categories</span>
           <p className="-mt-0.5 mb-2 text-[12px] text-muted">The type of food, for example cookies or soup. Used to browse recipes.</p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Categories">
-            {pickable.map((c) => {
-              const on = selected.includes(c.id);
-              return (
-                <button key={c.id} type="button" aria-pressed={on} onClick={() => toggleCategory(c.id)} className={categoryToggle(on)}>
-                  {on ? "✓ " : ""}
-                  {categoryName(pickable, c.id, he ? "he" : "en")}
-                </button>
-              );
-            })}
+            {/* A category with subcategories is one line: the category, then its subcategories (marked ›). */}
+            {inOrder(pickable)
+              .reduce<(Category & { depth: 0 | 1 })[][]>((groups, c) => (c.depth === 0 ? [...groups, [c]] : [...groups.slice(0, -1), [...groups[groups.length - 1], c]]), [])
+              .map((group) => {
+                const chips = group.map((c) => {
+                  const on = selected.includes(c.id);
+                  return (
+                    <button key={c.id} type="button" aria-pressed={on} onClick={() => toggleCategory(c.id)} className={categoryToggle(on)}>
+                      {on ? "✓ " : ""}
+                      {c.depth ? "› " : ""}
+                      {categoryName(pickable, c.id, he ? "he" : "en")}
+                    </button>
+                  );
+                });
+                return group.length > 1 ? (
+                  <div key={group[0].id} className="flex w-full flex-wrap gap-1.5">
+                    {chips}
+                  </div>
+                ) : (
+                  chips
+                );
+              })}
           </div>
           <div className="mt-2 flex gap-2">
             <input
@@ -382,6 +397,17 @@ export default function RecipeForm({
               Add
             </button>
           </div>
+          <label className="mt-1.5 flex items-center gap-2 text-[12px] text-muted">
+            Put it under
+            <select value={newParent} onChange={(e) => setNewParent(e.target.value)} aria-label="Put the new category under" className="min-w-0 rounded-lg border border-line bg-card px-2 py-1 text-[12px] font-medium text-chip-text outline-none focus:border-foreground">
+              <option value="">Nothing (a main category)</option>
+              {cats.filter((c) => !c.parent).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
           {categoryError && (
             <p role="alert" className="mt-1 text-xs text-red-600">
               {categoryError}

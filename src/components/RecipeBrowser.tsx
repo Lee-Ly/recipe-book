@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { categoryName, type Category } from "@/lib/categories";
+import { categoryName, childrenOf, idsUnder, inOrder, type Category } from "@/lib/categories";
 import { LAST_VIEWED_KEY } from "@/lib/last-viewed";
 import { ArrowLeftIcon, ArrowRightIcon, HeartIcon, MenuIcon, SearchIcon, XIcon } from "./icons";
 import { btnDark, btnGhost, btnPrimary, cardCls, categoryBadge, filterChip, searchCls, tagBadge } from "./ui";
@@ -55,14 +55,20 @@ export default function RecipeBrowser({ recipes, categories, initialQuery = "", 
     for (const r of recipes) for (const id of r.categories) m.set(id, (m.get(id) ?? 0) + 1);
     return m;
   }, [recipes]);
-  const usedCategories = categories.filter((c) => counts.has(c.id));
+  // A recipe in a subcategory also counts for its parent.
+  const countFor = (id: string) => recipes.filter((r) => idsUnder(categories, id).some((i) => r.categories.includes(i))).length;
+  const topCategories = inOrder(categories).filter((c) => c.depth === 0 && countFor(c.id) > 0);
+  const filterCategory = categories.find((c) => c.id === filter);
+  // The top-level category the filter is in (the filter itself, or the parent of the chosen subcategory).
+  const activeTop = filterCategory?.parent && categories.some((p) => p.id === filterCategory.parent) ? filterCategory.parent : filter;
+  const subCategories = activeTop ? childrenOf(categories, activeTop).filter((c) => counts.has(c.id)) : [];
   const hasFavorites = recipes.some((r) => favs[r.id]);
   const nameOf = (id: string) => categoryName(categories, id, "he");
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^#/, "");
     return recipes.filter((r) => {
-      if (filter === FAVORITES ? !favs[r.id] : filter && !r.categories.includes(filter)) return false;
+      if (filter === FAVORITES ? !favs[r.id] : filter && !idsUnder(categories, filter).some((id) => r.categories.includes(id))) return false;
       if (!q) return true;
       return [r.title, ...r.tags, ...r.categories.map(nameOf), ...r.ingredients].some((s) => s.toLowerCase().includes(q));
     });
@@ -124,12 +130,26 @@ export default function RecipeBrowser({ recipes, categories, initialQuery = "", 
             ♥ מועדפים
           </button>
         )}
-        {usedCategories.map((c) => (
-          <button key={c.id} type="button" onClick={() => changeFilter(filter === c.id ? null : c.id)} aria-pressed={filter === c.id} className={filterChip(filter === c.id)}>
+        {topCategories.map((c) => (
+          <button key={c.id} type="button" onClick={() => changeFilter(filter === c.id ? null : c.id)} aria-pressed={activeTop === c.id} className={filterChip(activeTop === c.id)}>
             {c.name}
           </button>
         ))}
       </div>
+
+      {subCategories.length > 0 && (
+        <div className="no-scrollbar -mx-5 -mt-2 flex items-center gap-2 overflow-x-auto px-5 pb-0.5" role="group" aria-label="Subcategories">
+          {/* The whole category: its own recipes and every subcategory's */}
+          <button type="button" onClick={() => changeFilter(activeTop)} aria-pressed={filter === activeTop} className={filterChip(filter === activeTop)}>
+            הכל
+          </button>
+          {subCategories.map((c) => (
+            <button key={c.id} type="button" onClick={() => changeFilter(filter === c.id ? activeTop : c.id)} aria-pressed={filter === c.id} className={filterChip(filter === c.id)}>
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {resume && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-foreground p-3.5 text-background shadow-md">
@@ -246,8 +266,8 @@ export default function RecipeBrowser({ recipes, categories, initialQuery = "", 
               </button>
             </div>
             <ul className="space-y-1.5">
-              {[{ id: null as string | null, name: "כל המתכונים", count: recipes.length }, ...categories.map((c) => ({ id: c.id as string | null, name: c.name, count: counts.get(c.id) ?? 0 }))].map((row) => (
-                <li key={row.id ?? "all"}>
+              {[{ id: null as string | null, name: "כל המתכונים", count: recipes.length }, ...inOrder(categories).map((c) => ({ id: c.id as string | null, name: c.name, count: countFor(c.id), depth: c.depth }))].map((row) => (
+                <li key={row.id ?? "all"} className={"depth" in row && row.depth ? "ms-5" : ""}>
                   <button
                     type="button"
                     onClick={() => {

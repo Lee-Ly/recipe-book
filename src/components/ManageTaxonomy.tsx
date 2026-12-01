@@ -1,16 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { Taxonomy } from "@/lib/categories";
+import { Fragment, useState } from "react";
+import { childrenOf, inOrder, type Taxonomy } from "@/lib/categories";
 import ConfirmDialog from "./ConfirmDialog";
 import { PlusIcon, TrashIcon } from "./icons";
 import { btnDark, inputCls, panelCls, rowCls } from "./ui";
 
-type Pending = { kind: "category"; id: string; name: string; count: number } | { kind: "tag"; name: string; count: number };
+type Pending = { kind: "category"; id: string; name: string; count: number; subs: number } | { kind: "tag"; name: string; count: number };
 
 const nameField = "min-w-0 flex-1 rounded-lg bg-transparent px-1.5 py-1.5 text-sm font-medium text-foreground outline-none transition focus:bg-accent-soft";
 const countBadge = "min-w-7 rounded-md bg-accent-soft px-2 py-0.5 text-center text-[12px] font-bold tabular-nums text-muted";
+const moveSelect = "shrink-0 rounded-lg border border-line bg-card px-1.5 py-1 text-[12px] font-medium text-chip-text outline-none transition focus:border-foreground";
 const trashBtn = "p-1 text-muted-2 transition hover:text-rose-600 active:text-rose-600";
 
 /** Add, rename and delete the categories (types of food) and tags (keywords) available on the site. */
@@ -26,6 +27,9 @@ export default function ManageTaxonomy({
   const router = useRouter();
   const [tax, setTax] = useState<Taxonomy>(initial);
   const [newCategory, setNewCategory] = useState("");
+  // The category a new subcategory is being typed for.
+  const [subOf, setSubOf] = useState<string | null>(null);
+  const [newSub, setNewSub] = useState("");
   const [newTag, setNewTag] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,7 +67,7 @@ export default function ManageTaxonomy({
       <section className={`${panelCls} space-y-3 p-4`}>
         <div>
           <h2 className="text-sm font-bold">Categories</h2>
-          <p className="text-[12px] text-muted">The type of food (cookies, soup, dessert...). Recipes are browsed by category.</p>
+          <p className="text-[12px] text-muted">The type of food (cookies, soup, dessert...). Recipes are browsed by category. A category can have subcategories (one level): a recipe in a subcategory also shows under its parent.</p>
         </div>
 
         <form
@@ -83,8 +87,12 @@ export default function ManageTaxonomy({
         </form>
 
         <ul className="space-y-2">
-          {tax.categories.map((c) => (
-            <li key={c.id} className={`flex items-center gap-2 p-2 ${rowCls}`}>
+          {inOrder(tax.categories).map((c) => {
+            const subs = childrenOf(tax.categories, c.id).length;
+            const parents = tax.categories.filter((p) => !p.parent && p.id !== c.id);
+            return (
+            <Fragment key={c.id}>
+            <li className={`flex items-center gap-2 p-2 ${rowCls} ${c.depth ? "ms-6" : ""}`}>
               <span className={countBadge} title="Recipes in this category">
                 {categoryCounts[c.id] ?? 0}
               </span>
@@ -101,11 +109,48 @@ export default function ManageTaxonomy({
                 onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                 className={nameField}
               />
-              <button type="button" aria-label={`Delete ${c.name}`} onClick={() => setPending({ kind: "category", id: c.id, name: c.name, count: categoryCounts[c.id] ?? 0 })} className={trashBtn}>
+              {subs === 0 && parents.length > 0 && (
+                <select aria-label={`Move ${c.name} under`} value={c.parent ?? ""} onChange={(e) => void send({ op: "setParent", id: c.id, parent: e.target.value })} className={`${moveSelect} ${c.parent ? "w-[88px]" : "w-[64px]"}`}>
+                  <option value="">{c.parent ? "Top level" : "Move…"}</option>
+                  {parents.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!c.depth && (
+                <button type="button" aria-label={`Add a subcategory to ${c.name}`} onClick={() => { setSubOf(subOf === c.id ? null : c.id); setNewSub(""); }} className="shrink-0 rounded-md px-1.5 py-1 text-[12px] font-bold text-accent transition hover:underline active:underline">
+                  + Sub
+                </button>
+              )}
+              <button type="button" aria-label={`Delete ${c.name}`} onClick={() => setPending({ kind: "category", id: c.id, name: c.name, count: categoryCounts[c.id] ?? 0, subs })} className={trashBtn}>
                 <TrashIcon className="h-3.5 w-3.5" />
               </button>
             </li>
-          ))}
+            {subOf === c.id && (
+              <li className="ms-6">
+                <form
+                  className="flex items-center gap-2"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newSub.trim()) return;
+                    await send({ op: "addCategory", name: newSub, parent: c.id });
+                    setNewSub("");
+                    setSubOf(null);
+                  }}
+                >
+                  <input autoFocus dir="auto" value={newSub} onChange={(e) => setNewSub(e.target.value)} placeholder={`New subcategory of ${c.name}`} aria-label={`New subcategory of ${c.name}`} className={`${inputCls} min-w-0 flex-1 py-2`} />
+                  <button type="submit" className={btnDark}>
+                    <PlusIcon className="h-3.5 w-3.5" />
+                    Add
+                  </button>
+                </form>
+              </li>
+            )}
+            </Fragment>
+            );
+          })}
           {tax.categories.length === 0 && <li className="text-[12px] italic text-muted-2">No categories yet</li>}
         </ul>
       </section>
@@ -164,7 +209,7 @@ export default function ManageTaxonomy({
       <ConfirmDialog
         open={!!pending}
         title={pending ? `Delete "${pending.name}"?` : ""}
-        message={pending ? `It will be removed from ${pending.count} recipe${pending.count === 1 ? "" : "s"}. This can't be undone.` : undefined}
+        message={pending ? `It will be removed from ${pending.count} recipe${pending.count === 1 ? "" : "s"}.${pending.kind === "category" && pending.subs ? ` Its ${pending.subs} subcategor${pending.subs === 1 ? "y becomes a regular category" : "ies become regular categories"}.` : ""} This can't be undone.` : undefined}
         busy={busy}
         onConfirm={confirmDelete}
         onCancel={() => setPending(null)}

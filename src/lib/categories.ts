@@ -10,6 +10,8 @@ export interface Category {
   en?: string;
   /** Baking categories scale by pan size; the others scale by number of people */
   baking?: boolean;
+  /** Id of the category this one is under (one level only: a parent never has a parent) */
+  parent?: string;
 }
 
 /** Categories a new site starts with. */
@@ -32,6 +34,29 @@ const BAKING_WORDS = /עוג|לחם|מאפ|בצק|קינוח|פאי|טארט|cak
 /** Whether a category name sounds like baking (cake, cookies, bread, dessert...). New categories get the baking setting from this. */
 export function isBakingName(name: string): boolean {
   return BAKING_WORDS.test(name);
+}
+
+/** The categories directly under `id`. */
+export function childrenOf(categories: Category[], id: string): Category[] {
+  return categories.filter((c) => c.parent === id);
+}
+
+/** `id` and the ids of its subcategories: a recipe in any of them is "in" `id` when browsing. */
+export function idsUnder(categories: Category[], id: string): string[] {
+  return [id, ...childrenOf(categories, id).map((c) => c.id)];
+}
+
+/** The categories in display order: each top-level one, then its subcategories (`depth` 1). A subcategory whose parent is gone counts as top-level. */
+export function inOrder(categories: Category[]): (Category & { depth: 0 | 1 })[] {
+  const ids = new Set(categories.map((c) => c.id));
+  const top = categories.filter((c) => !c.parent || !ids.has(c.parent));
+  return top.flatMap((c) => [{ ...c, depth: 0 as const }, ...childrenOf(categories, c.id).map((k) => ({ ...k, depth: 1 as const }))]);
+}
+
+/** Baking applies to a subcategory when its parent is baking. */
+export function isBakingCategory(categories: Category[], id: string): boolean {
+  const c = categories.find((x) => x.id === id);
+  return !!c && (!!c.baking || !!categories.find((p) => p.id === c.parent)?.baking);
 }
 
 export interface Taxonomy {

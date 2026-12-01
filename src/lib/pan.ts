@@ -1,9 +1,9 @@
-import type { Category } from "./categories";
+import { isBakingCategory, type Category } from "./categories";
 import type { Pan } from "./types";
 
 /** A recipe is a baking recipe (scaled by pan size instead of servings) when one of its categories is marked as baking. */
 export function isBaking(recipeCategories: string[], categories: Category[]): boolean {
-  return recipeCategories.some((id) => categories.find((c) => c.id === id)?.baking);
+  return recipeCategories.some((id) => isBakingCategory(categories, id));
 }
 
 export const PAN_SHAPES: { id: Pan["shape"]; label: string }[] = [
