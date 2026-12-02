@@ -122,11 +122,61 @@ function parseIngredient(raw: string): Ingredient {
 }
 
 /**
+ * The AI often drops a second amount from "original" ("כוס (100 גר') שקדים" -> "כוס", with 100 in grams). It is put back from the
+ * source line that holds the ingredient, when that line is read by the basic reader with the same amount plus a bracket.
+ */
+export function restoreSecondAmounts(ings: Ingredient[], source: string): Ingredient[] {
+  const lines = source.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return ings.map((ing) => {
+    if (!ing.name || !ing.original || ing.original.includes("(")) return ing;
+    const line = lines.find((l) => l.includes(ing.name));
+    if (!line) return ing;
+    const read = parseIngredient(line);
+    return read.original.includes("(") && read.original.startsWith(ing.original) ? { ...ing, original: read.original } : ing;
+  });
+}
+
+const AMOUNT_WORD = `(?:${NUMBER_WORD}|חצי|רבע|שליש|שלישי|כוסות|כוס|כפות|כף|כפיות|כפית|גרמים|גרם|גר|ג|ק"ג|ק״ג|קילו|ליטר|מ"ל|מ״ל|יחידות|יחידה|שקיות|שקית|חבילות|חבילה|קופסאות|קופסה|פרוסות|פרוסה|חופן|קורט|מעט|מעט מאוד|כמה|מלוא|לפי|ml|g|gr|grams?|kg|cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|liters?|litres?|pinch|a pinch|a little|a bit|a few|some|dash|handful|to taste|about|approx)`;
+const AMOUNT_START = new RegExp(`^(?:[~≈(]|(?:כ[-־]?\\s*|בערך\\s+)?(?:\\d|[¼½¾⅓⅔]|${AMOUNT_WORD}(?![֐-׿A-Za-z])))`, "i");
+
+/** Quantities that are no measure: they are written in black with the name, not in orange. */
+const VAGUE = /^(?:מעט מאוד|מעט|קורט|חופן|כמה|לפי הטעם|לפי הצורך|a pinch|pinch|a little|a bit|a few|some|dash|handful|to taste)$/i;
+
+/** Whether text starts like an amount (a number, a fraction, a unit, "מעט", "a pinch"...). An ingredient's "original" has to. */
+export function startsLikeAmount(text: string): boolean {
+  return AMOUNT_START.test(wordsToDigits(text.trim()).replace(/^[\s'׳’"]+/, ""));
+}
+
+/** The ingredient's name with words that were wrongly kept as its amount: the whole line, in the order the source gave it. */
+function nameWithText(name: string, text: string): string {
+  const t = text.trim();
+  if (!name) return t;
+  if (name.includes(t)) return name;
+  const words = new Set(t.toLowerCase().split(/[\s,]+/));
+  // The line holds every word of the name ("Juice of 1 lemon" / "lemon juice"): it is the name.
+  if (name.toLowerCase().split(/[\s,]+/).every((w) => words.has(w))) return t;
+  return `${name} ${t}`;
+}
+
+/**
  * An ingredient whose "original" holds the whole line ("50 גרם חמאה מומסת", the AI sometimes answers like that) is split: the amount
  * stays in "original", the rest is the name ("חמאה מומסת"). An amount written in words becomes digits ("שני שליש כוס" -> "2/3 כוס").
  */
 export function cleanIngredient(ing: Ingredient): Ingredient {
+  // One egg is "1 ביצה", not just "ביצה".
+  if ((!ing.original || ing.original === ing.name) && /^(ביצה|egg)(\s|$)/i.test(ing.name)) return { ...ing, original: "1" };
   if (!ing.original) return ing;
+  // A vague quantity ("מעט", "חופן", "קורט", "a pinch") is not a measured amount: it stays in the name text, in black.
+  const vague = VAGUE.exec(ing.original.trim());
+  if (vague && ing.name) {
+    const word = vague[0];
+    if (ing.name.includes(word)) return { ...ing, original: "" };
+    const after = /^(לפי|to taste)/i.test(word);
+    const of = !/[֐-׿]/.test(word) && !after ? " of" : "";
+    return { ...ing, original: "", name: after ? `${ing.name} ${word}` : `${word}${of} ${ing.name}` };
+  }
+  // "original" must be an amount. Words that are not one ("מחצי לימון בינוני גדול" for "גרידת לימון מחצי לימון בינוני גדול") are part of the name.
+  if (!startsLikeAmount(ing.original)) return { ...ing, original: "", name: nameWithText(ing.name, ing.original) };
   const parsed = parseIngredient(ing.original);
   // Only when the name found after the amount contains the name we already have; "2 כפות גדושות" keeps its name.
   if (parsed.original && ing.name && parsed.name.includes(ing.name)) return { ...ing, original: parsed.original, name: parsed.name };
@@ -239,7 +289,7 @@ export function parseWithRules(text: string, fallbackTitle: string): RecipeDraft
   });
 
   // A line that ends with ":" is a sub-heading ("לעוגה:"), not an ingredient.
-  const ingredients: Ingredient[] = ingredientLines.filter((line) => !/[:：]$/.test(line)).map(parseIngredient);
+  const ingredients: Ingredient[] = ingredientLines.filter((line) => !/[:：]$/.test(line)).map((line) => cleanIngredient(parseIngredient(line)));
 
   return {
     title,

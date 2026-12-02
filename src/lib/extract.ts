@@ -1,4 +1,4 @@
-import { parseWithRules } from "./fallback-parser";
+import { parseWithRules, restoreSecondAmounts } from "./fallback-parser";
 import { nearestPan } from "./pan";
 import { geminiConfigured, structureWithGemini } from "./gemini";
 import { getTaxonomy } from "./store";
@@ -124,6 +124,7 @@ export async function extractRecipe(rawUrl: string, pastedText: string): Promise
     try {
       const taxonomy = await getTaxonomy();
       draft = await structureWithGemini(source, taxonomy.categories, taxonomy.tags);
+      draft.ingredients = restoreSecondAmounts(draft.ingredients, source);
       usedAi = true;
     } catch (err) {
       console.error("Gemini extraction failed:", err instanceof Error ? err.message : err);

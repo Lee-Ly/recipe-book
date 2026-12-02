@@ -52,9 +52,9 @@ interface IngredientRow {
 const short = (n: number) => String(Math.round(n * 100) / 100);
 
 function toRow(i: Ingredient): IngredientRow {
-  // A second amount ("100 גרם" in "1 כוס (100 גרם)") is shown in brackets after the name, so it can be edited like the rest of the text.
+  // A second amount ("100 גרם" in "1 כוס (100 גרם)") is shown in brackets in front of the name, where it stands on the recipe page.
   const extra = /\(([^)]*)\)\s*$/.exec(i.original)?.[1]?.trim() ?? "";
-  const base = { name: extra ? `${i.name} (${extra})` : i.name, touched: false, extra, original: i.original, cups: i.cups?.toString() ?? "", grams: i.grams?.toString() ?? "", ml: i.ml?.toString() ?? "", converted: i.converted };
+  const base = { name: extra ? `(${extra}) ${i.name}` : i.name, touched: false, extra, original: i.original, cups: i.cups?.toString() ?? "", grams: i.grams?.toString() ?? "", ml: i.ml?.toString() ?? "", converted: i.converted };
   // Show the amount and unit the source was written in; otherwise grams, then ml, then cups.
   // "1/2 כוס+2 כפות": the amount box shows the first part (the whole text is kept while the row is untouched).
   const written = parseWritten(i.original.replace(/\s*\+\s*\d+(?:[.,/]\d+)?\s*[^\s(]+/, ""));
@@ -66,13 +66,14 @@ function toRow(i: Ingredient): IngredientRow {
   return { ...base, amount: lead ? lead[1] : "", unit: "pcs" };
 }
 
-/** "קמח (100 גרם)": a bracket that holds an amount is the line's second amount (coloured like the first one), not part of the name. */
+/** "(100 גרם) קמח": a bracket holding an amount at the start (or the end) of the name is the line's second amount, coloured like the first one. */
 function splitName(text: string): { name: string; extra: string } {
-  for (const m of text.matchAll(/\(([^)]*)\)/g)) {
-    const w = parseWritten(m[1].trim());
-    if (w && w.unit !== "pcs") return { name: text.replace(m[0], " ").replace(/\s+/g, " ").trim(), extra: m[1].trim() };
+  const t = text.trim();
+  for (const m of [/^\(([^)]*)\)\s*/.exec(t), /\s*\(([^)]*)\)$/.exec(t)]) {
+    const w = m ? parseWritten(m[1].trim()) : null;
+    if (m && w && w.unit !== "pcs") return { name: t.replace(m[0], "").trim(), extra: m[1].trim() };
   }
-  return { name: text.trim(), extra: "" };
+  return { name: t, extra: "" };
 }
 
 const emptyRow = (): IngredientRow => ({ name: "", amount: "", unit: "g", touched: true, extra: "", original: "", cups: "", grams: "", ml: "", converted: false });
@@ -553,7 +554,7 @@ export default function RecipeForm({
             Paste Bulk List
           </button>
         </div>
-        <p className="text-[12px] text-muted">Type one amount and unit. Cups, grams and ml are worked out for you when you save. A second amount can go in brackets after the name, like &ldquo;flour (125 g)&rdquo;.</p>
+        <p className="text-[12px] text-muted">Type one amount and unit. Cups, grams and ml are worked out for you when you save. A second amount can go in brackets in front of the name, like &ldquo;(125 g) flour&rdquo;.</p>
 
         {bulkOpen && (
           <div className={`${rowCls} space-y-2 p-3`}>
