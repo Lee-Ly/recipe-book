@@ -7,6 +7,7 @@ import BackButton from "./BackButton";
 import { LinkIcon } from "./icons";
 import RecipeForm, { type SavedSource } from "./RecipeForm";
 import SiteHeader from "./SiteHeader";
+import SaveButton from "./SaveButton";
 import { btnPrimary, panelCls } from "./ui";
 
 const EMPTY_DRAFT: RecipeDraft = {
@@ -83,9 +84,7 @@ export default function AddRecipe({ initialUrl = "", initialText = "", categorie
         left={<BackButton variant="cancel" />}
         center={<h1 className="text-base font-bold">New Recipe</h1>}
         right={
-          <button type="submit" form="recipe-form" className={btnPrimary}>
-            Save
-          </button>
+          <SaveButton />
         }
       />
       <div dir="ltr" className="mx-auto max-w-2xl space-y-5 pb-4 pt-4">

@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import BackButton from "@/components/BackButton";
 import RecipeForm from "@/components/RecipeForm";
 import SiteHeader from "@/components/SiteHeader";
-import { btnPrimary } from "@/components/ui";
+import SaveButton from "@/components/SaveButton";
 import { getRole } from "@/lib/auth";
 import PasswordGate from "@/components/PasswordGate";
 import { getRecipe, getTaxonomy } from "@/lib/store";
@@ -23,9 +23,7 @@ export default async function EditRecipePage({ params }: PageProps<"/recipes/[id
         left={<BackButton variant="cancel" fallback={`/recipes/${id}`} />}
         center={<h1 className="text-base font-bold">Edit Recipe</h1>}
         right={
-          <button type="submit" form="recipe-form" className={btnPrimary}>
-            Save
-          </button>
+          <SaveButton />
         }
       />
       <div dir="ltr" className="mx-auto max-w-2xl pb-4 pt-4">

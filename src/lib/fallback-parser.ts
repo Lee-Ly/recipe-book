@@ -1,11 +1,12 @@
 import { convertLocally } from "./convert";
 import type { Ingredient, Pan, RecipeDraft } from "./types";
-import type { Unit } from "./units";
+import { asPackets } from "./equivalents";
+import { unitFromWord, type Unit } from "./units";
 
 // A heading may carry a few more words, such as "מצרכים למתכון :" or "Ingredients for the cake".
 const INGREDIENT_HEADS = /^(מצרכים|מרכיבים|רכיבים|ingredients?)(\s+\S+){0,3}\s*:?$/i;
 const STEP_HEADS = /^(אופן ההכנה|הוראות הכנה|הכנה|אופן הכנה|instructions?|directions?|method|steps?)(\s+\S+){0,2}\s*:?$/i;
-const LOOKS_LIKE_AMOUNT = /^(\d|[¼½¾⅓⅔]|קורט|כף|כפית|חצי|רבע|שלוש|שתי|a pinch|pinch)/i;
+const LOOKS_LIKE_AMOUNT = /^(\d|[¼½¾⅓⅔]|קורט|כף|כפית|כוס|חצי|רבע|שליש|אחד|אחת|שני|שתי|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר|a pinch|pinch)/i;
 /** Remarks after the method: "** the cake keeps 5 days", "Tip: ...", "Note: ...". */
 const NOTE_LINE = /^(\*+|הערה|הערות|טיפ|טיפים|note|notes|tip|tips)\s*:?\s*/i;
 /** Lines that are only a sign-off, not a step. */
@@ -14,15 +15,36 @@ const SIGN_OFF = /^(בתאבון|בהצלחה|enjoy|bon app[eé]tit)\W*$/i;
 const PROMO = /לחצו כאן|click here/i;
 
 const FRACTIONS: Record<string, number> = { "¼": 0.25, "½": 0.5, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, חצי: 0.5, רבע: 0.25 };
-const UNIT_WORD = "כוסות|כוס|כפות|כף|כפיות|כפית|גרם|גר|מ\"ל|מ״ל|ml|ק\"ג|ק״ג|קילו|ליטר|יחידות|יחידה|g|kg|cups?|tbsp|tsp";
+const UNIT_WORD = "כוסות|כוס|כפות|כף|כפיות|כפית|גרמים|גרם|גר['׳’]?|ג['׳’]|מ\"ל|מ״ל|ml|ק\"ג|ק״ג|קילו|ליטר|יחידות|יחידה|grams?|gr|g|kg|cups?|tbsp|tsp";
 const QTY = "\\d+(?:[.,]\\d+)?\\s*[¼½¾⅓⅔]|\\d+\\s*/\\s*\\d+|\\d+(?:[.,]\\d+)?|[¼½¾⅓⅔]|חצי|רבע";
 /** amount, optional unit, optional "(70 גרם)", then the name. */
-const INGREDIENT_LINE = new RegExp(`^(${QTY})\\s*(${UNIT_WORD})?(?=\\s|$|\\()\\s*(?:\\(\\s*([^)]*?)\\s*\\))?\\s*(.*)$`, "i");
+const INGREDIENT_LINE = new RegExp(`^(${QTY})\\s*(${UNIT_WORD})?(\\s*\\+\\s*(?:${QTY})\\s*(?:${UNIT_WORD}))?(?=\\s|$|\\()\\s*(?:\\(\\s*([^)]*?)\\s*\\))?\\s*(.*)$`, "i");
 
 /** "name - 100 גרם" or "name - 840 גרם / מ״ל": a second amount after a dash at the end of the line. */
 const DASH_AMOUNT = new RegExp(`^(.*?)\\s+[-–—]\\s+(\\d+(?:[.,]\\d+)?\\s*(?:${UNIT_WORD}))(?:\\s*/\\s*\\S+)?\\s*$`, "i");
 /** A line that starts with a unit and no number ("כף שמן"): one of that unit. */
 const UNIT_FIRST = /^(כף|כפית|כוס|קילו|ליטר)(?=\s)/;
+
+const WORD_NUMBERS: Record<string, number> = { אחד: 1, אחת: 1, שני: 2, שתי: 2, שניים: 2, שתיים: 2, שלוש: 3, שלושה: 3, ארבע: 4, ארבעה: 4, חמש: 5, חמישה: 5, שש: 6, שישה: 6, שבע: 7, שבעה: 7, שמונה: 8, תשע: 9, תשעה: 9, עשר: 10, עשרה: 10 };
+const NUMBER_WORD = Object.keys(WORD_NUMBERS).sort((a, b) => b.length - a.length).join("|");
+const FRACTION_WORD_CHARS: Record<string, string> = { חצי: "½", רבע: "¼", שליש: "⅓" };
+
+/** An amount written in words at the start of a line becomes digits: "שני שליש כוס סוכר" -> "2/3 כוס סוכר", "כוס וחצי קמח" -> "1½ כוס קמח". */
+export function wordsToDigits(line: string): string {
+  let m = /^(?:שני|שתי)\s+שליש(?:ים)?(?=\s)/.exec(line);
+  if (m) return `2/3${line.slice(m[0].length)}`;
+  m = /^(?:שלושה|שלושת|שלוש)\s+רבע(?:ים|י)?(?=\s)/.exec(line);
+  if (m) return `3/4${line.slice(m[0].length)}`;
+  // "שתי כוסות וחצי קמח" -> "2½ כוסות קמח"
+  m = new RegExp(`^(${NUMBER_WORD})\\s+(כוסות|כוס|כפות|כף|כפיות|כפית)\\s+ו(חצי|רבע|שליש)(?=\\s)`).exec(line);
+  if (m) return `${WORD_NUMBERS[m[1]]}${FRACTION_WORD_CHARS[m[3]]} ${m[2]}${line.slice(m[0].length)}`;
+  // "כוס וחצי קמח" -> "1½ כוס קמח"
+  m = /^(כוס|כף|כפית)\s+ו(חצי|רבע|שליש)(?=\s)/.exec(line);
+  if (m) return `1${FRACTION_WORD_CHARS[m[2]]} ${m[1]}${line.slice(m[0].length)}`;
+  m = new RegExp(`^(${NUMBER_WORD})(?=\\s)`).exec(line);
+  if (m) return `${WORD_NUMBERS[m[1]]}${line.slice(m[0].length)}`;
+  return line;
+}
 
 function parseQty(text: string): number | null {
   const t = text.trim();
@@ -38,19 +60,16 @@ function parseQty(text: string): number | null {
 /** The editor unit and the amount in it for a written unit word, or null for a plain count. */
 function toUnit(word: string | undefined, qty: number): { unit: Unit; amount: number } | null {
   if (!word) return null;
-  if (/^(כוס|כוסות|cups?)$/i.test(word)) return { unit: "cups", amount: qty };
-  if (/^(כף|כפות|tbsp)$/i.test(word)) return { unit: "tbsp", amount: qty };
-  if (/^(כפית|כפיות|tsp)$/i.test(word)) return { unit: "tsp", amount: qty };
-  if (/^(גרם|גר|g)$/i.test(word)) return { unit: "g", amount: qty };
   if (/^(ק"ג|ק״ג|קילו|kg)$/i.test(word)) return { unit: "g", amount: qty * 1000 };
-  if (/^(מ"ל|מ״ל|ml)$/i.test(word)) return { unit: "ml", amount: qty };
   if (/^ליטר$/.test(word)) return { unit: "ml", amount: qty * 1000 };
-  return null; // יחידה / יחידות: a count
+  const unit = unitFromWord(word); // ג', גר', גרם... are all grams
+  return unit && unit !== "pcs" && unit !== "oz" ? { unit, amount: qty } : null; // יחידה / יחידות: a count
 }
 
 /** "⅓ כוס ( 70 גרם) סוכר לבן" -> name "סוכר לבן", cups 0.33, grams 70. Missing units are worked out from a density table. */
-function parseIngredient(line: string): Ingredient {
-  const plain: Ingredient = { name: line, original: "", cups: null, grams: null, ml: null, converted: false };
+function parseIngredient(raw: string): Ingredient {
+  const plain: Ingredient = { name: raw, original: "", cups: null, grams: null, ml: null, converted: false };
+  const line = wordsToDigits(raw);
   // "חצי כוס סוכר - 100 גרם" and "סוכר - 100 גרם": the second amount after a dash, like the "(100 גרם)" written in brackets.
   const dash = DASH_AMOUNT.exec(line);
   const head = dash ? dash[1] : line;
@@ -70,11 +89,11 @@ function parseIngredient(line: string): Ingredient {
   if (!m) return plain;
   const qty = parseQty(m[1]);
   if (qty == null || qty <= 0) return plain;
-  const name = m[4].trim();
+  const name = m[5].trim();
   if (!name) return plain;
-  const paren = m[3] || alt;
+  const paren = m[4] || alt;
 
-  const out: Ingredient = { name, original: [implicit ? "" : m[1], m[2], paren ? `(${paren})` : ""].filter(Boolean).join(" "), cups: null, grams: null, ml: null, converted: false };
+  const out: Ingredient = { name, original: [implicit ? "" : m[1], `${m[2] ?? ""}${(m[3] ?? "").replace(/\s*\+\s*/, "+")}`, paren ? `(${paren})` : ""].filter(Boolean).join(" "), cups: null, grams: null, ml: null, converted: false };
   const written: { unit: Unit; amount: number }[] = [];
   const main = toUnit(m[2], qty);
   if (main) written.push(main);
@@ -99,7 +118,7 @@ function parseIngredient(line: string): Ingredient {
       }
     }
   }
-  return out;
+  return asPackets(out);
 }
 
 function fahrenheitToCelsius(text: string): { text: string; celsius: number | null } {
@@ -116,6 +135,8 @@ function fahrenheitToCelsius(text: string): { text: string; celsius: number | nu
 function findPan(text: string): Pan | null {
   const round = /(?:בקוטר|קוטר|diameter)\s*(\d{2})/i.exec(text);
   if (round) return { shape: "round", a: Number(round[1]), b: null };
+  // The owner's table names the loaf pan "אינגליש קייק" (30x10).
+  if (/אינגליש\s*קייק|english\s*cake/i.test(text)) return { shape: "rect", a: 30, b: 10 };
   const box = /(\d{2})\s*[x×*]\s*(\d{2})\s*(?:ס["״]?מ|cm)/i.exec(text);
   if (box) return Number(box[1]) === Number(box[2]) ? { shape: "square", a: Number(box[1]), b: null } : { shape: "rect", a: Number(box[1]), b: Number(box[2]) };
   return null;
@@ -128,6 +149,18 @@ function findBakeMinutes(text: string): number | null {
   // The time the site lists in its recipe data, used only when the text gives nothing better.
   const listed = /Time listed by the site[^:]*:\s*(\d+)/.exec(text);
   return listed ? Number(listed[1]) : null;
+}
+
+/** How many it makes, from the lines above the ingredients: "Yield: 12", "מספר מנות: 8", "/ כ 35-40 סהרונים". The smaller end of a range. */
+function findServings(lines: string[]): number | null {
+  for (const line of lines) {
+    if (line.length > 120) continue;
+    const m =
+      /(?:yield|serves|servings|makes|מספר מנות|מס['׳]? מנות|כמות|יוצא|מניב|מספיק ל)\s*:?\s*(?:כ[-־]?\s*|about\s*)?(\d+)(?:\s*[-–]\s*(\d+))?/i.exec(line) ??
+      /כ[-־]?\s*(\d+)(?:\s*[-–]\s*(\d+))?\s+(?!דק|שעה|שעות|גר|מעלות|ס["״]מ|מ["״]ל|כוס|כף|ק["״]ג|אחוז)[֐-׿]{3,}/.exec(line);
+    if (m) return Math.min(Number(m[1]), Number(m[2] ?? m[1]));
+  }
+  return null;
 }
 
 /**
@@ -149,7 +182,9 @@ export function parseWithRules(text: string, fallbackTitle: string): RecipeDraft
   const noteLines: string[] = [];
   const loose: string[] = [];
 
+  const headLines: string[] = [];
   lines.forEach((line, i) => {
+    if (!sawHeading && !INGREDIENT_HEADS.test(line) && !STEP_HEADS.test(line)) headLines.push(line);
     if (INGREDIENT_HEADS.test(line)) {
       mode = "ingredients";
       sawHeading = true;
@@ -201,7 +236,7 @@ export function parseWithRules(text: string, fallbackTitle: string): RecipeDraft
     steps,
     ovenCelsius,
     totalMinutes: findBakeMinutes(text),
-    servings: null,
+    servings: findServings(headLines),
     pan: findPan(text),
     tags: [],
     categories: [],

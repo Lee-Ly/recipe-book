@@ -4,7 +4,7 @@ import { extensionForType, saveImage } from "./store";
 import { parsePublicUrl, safeFetch } from "./safe-fetch";
 import { shrinkImage } from "./shrink-image";
 import type { RecipeDraft } from "./types";
-import { UNITS, type Unit } from "./units";
+import { parseWritten, UNITS, type Unit } from "./units";
 
 /** Larger than this is refused; anything smaller is made lighter before it is stored. */
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
@@ -17,6 +17,8 @@ export interface RecipeForm {
   file: File | null;
   /** A newly imported recipe replacing a saved one from the same link */
   override: boolean;
+  /** Use the photo at `imageUrl` even though the recipe already has one (fetched again from the source) */
+  replaceImage: boolean;
   /** null when the form did not send notes */
   notes: string | null;
 }
@@ -44,7 +46,13 @@ async function convertTypedIngredients(raw: unknown[]): Promise<void> {
   const results = await convertIngredients(jobs.map((j) => j.input));
   jobs.forEach(({ row, input }, i) => {
     Object.assign(row, results[i]);
-    row.original = `${input.amount} ${input.unit}`;
+    // A second amount ("100 גרם", shown in brackets) is kept as written; grams / ml / cups in it are exact.
+    const extra = typeof row.extra === "string" ? row.extra.trim().replace(/^\(|\)$/g, "").trim() : "";
+    row.original = `${input.amount} ${input.unit}${extra ? ` (${extra})` : ""}`;
+    const second = extra ? parseWritten(extra) : null;
+    if (second?.unit === "g") row.grams = second.amount;
+    if (second?.unit === "ml") row.ml = second.amount;
+    if (second?.unit === "cups") row.cups = second.amount;
     // "pcs" has nothing to convert; every other unit leaves estimates in the units that were not typed.
     row.converted = input.unit !== "pcs";
   });
@@ -65,6 +73,7 @@ export async function readRecipeForm(req: Request): Promise<RecipeForm> {
     imageUrl: typeof parsed.imageUrl === "string" ? parsed.imageUrl : "",
     removeImage: parsed.removeImage === true,
     override: parsed.override === true,
+    replaceImage: parsed.replaceImage === true,
     notes: typeof parsed.notes === "string" ? parsed.notes.slice(0, 5000) : null,
     file: file instanceof File && file.size > 0 ? file : null,
   };

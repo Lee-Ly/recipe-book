@@ -36,14 +36,21 @@ const HEBREW_UNITS: Record<Unit, [string, string]> = { g: ["גרם", "גרם"], 
 export function formatOriginal(ing: Ingredient, language: string, factor = 1): string {
   // Some saved recipes keep the whole line in "original": the name is shown separately, so drop it from the amount.
   const text = (ing.name ? ing.original.replace(ing.name, "") : ing.original).trim();
-  const typed = /^([\d.,/]+) (g|ml|cups|tbsp|tsp|oz|pcs)$/.exec(text);
+  const typed = /^([\d.,/]+) (g|ml|cups|tbsp|tsp|oz|pcs)(?: (\(.*\)))?$/.exec(text);
   if (typed) {
     const n = (numberValue(typed[1]) ?? 0) * factor;
     const unit = typed[2] as Unit;
     const word = language === "he" ? HEBREW_UNITS[unit][n > 1 ? 1 : 0] : unit === "pcs" ? "" : unit;
-    return [factor === 1 ? typed[1] : exact(n), word].filter(Boolean).join(" ");
+    // A second amount typed in brackets, "(100 גרם)", is kept and scaled with the rest.
+    const extra = typed[3] && factor !== 1 ? typed[3].replace(new RegExp(`(?<![\\d.,])(?:${NUMBER_PATTERN})`, "g"), (m) => exact((numberValue(m) ?? 0) * factor)) : typed[3];
+    return [factor === 1 ? typed[1] : exact(n), word, extra].filter(Boolean).join(" ");
   }
-  if (factor === 1) return text;
+  if (factor === 1) {
+    // A single cup, tablespoon or teaspoon written as just the unit ("כף") gets its number: "1 כף".
+    const unit = parseWritten(text);
+    const bare = !/[\d¼½¾⅓⅔]/.test(text.split("(")[0]) && !/^(חצי|רבע)/.test(text) && unit && ["cups", "tbsp", "tsp"].includes(unit.unit);
+    return bare ? `1 ${text}` : text;
+  }
   // Percentages ("38%") describe the product and are never scaled.
   const numbers = new RegExp(`(?<![\\d.,])(?:${NUMBER_PATTERN})(?![\\d.,]*%)`, "g");
   if (/[\d¼½¾⅓⅔]/.test(text)) return text.replace(numbers, (m) => exact((numberValue(m) ?? 0) * factor));

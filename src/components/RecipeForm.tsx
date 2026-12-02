@@ -40,6 +40,8 @@ interface IngredientRow {
   amount: string;
   unit: Unit;
   touched: boolean;
+  /** A second amount written next to the main one, such as "100 גרם" in "1 כוס (100 גרם)" */
+  extra: string;
   original: string;
   cups: string;
   grams: string;
@@ -50,9 +52,10 @@ interface IngredientRow {
 const short = (n: number) => String(Math.round(n * 100) / 100);
 
 function toRow(i: Ingredient): IngredientRow {
-  const base = { name: i.name, touched: false, original: i.original, cups: i.cups?.toString() ?? "", grams: i.grams?.toString() ?? "", ml: i.ml?.toString() ?? "", converted: i.converted };
+  const base = { name: i.name, touched: false, extra: /\(([^)]*)\)\s*$/.exec(i.original)?.[1]?.trim() ?? "", original: i.original, cups: i.cups?.toString() ?? "", grams: i.grams?.toString() ?? "", ml: i.ml?.toString() ?? "", converted: i.converted };
   // Show the amount and unit the source was written in; otherwise grams, then ml, then cups.
-  const written = parseWritten(i.original);
+  // "1/2 כוס+2 כפות": the amount box shows the first part (the whole text is kept while the row is untouched).
+  const written = parseWritten(i.original.replace(/\s*\+\s*\d+(?:[.,/]\d+)?\s*[^\s(]+/, ""));
   if (written) return { ...base, amount: short(written.amount), unit: written.unit };
   if (i.grams != null) return { ...base, amount: short(i.grams), unit: "g" };
   if (i.ml != null) return { ...base, amount: short(i.ml), unit: "ml" };
@@ -61,7 +64,7 @@ function toRow(i: Ingredient): IngredientRow {
   return { ...base, amount: lead ? lead[1] : "", unit: "pcs" };
 }
 
-const emptyRow = (): IngredientRow => ({ name: "", amount: "", unit: "g", touched: true, original: "", cups: "", grams: "", ml: "", converted: false });
+const emptyRow = (): IngredientRow => ({ name: "", amount: "", unit: "g", touched: true, extra: "", original: "", cups: "", grams: "", ml: "", converted: false });
 
 const toNumber = (s: string): number | null => {
   const n = parseFloat(s);
@@ -79,6 +82,16 @@ function parseBulkLine(line: string): IngredientRow {
   const hit = unitFromWord(token);
   const name = hit ? m[3] : [token, m[3]].filter(Boolean).join(" ");
   return { ...emptyRow(), name: name || line, amount: short(n), unit: hit ?? "pcs" };
+}
+
+/** The ids, plus the parent category of every subcategory among them. */
+function withParents(ids: string[], list: Category[]): string[] {
+  const out = [...ids];
+  for (const id of ids) {
+    const parent = list.find((c) => c.id === id)?.parent;
+    if (parent && !out.includes(parent)) out.push(parent);
+  }
+  return out;
 }
 
 const stepBtn = "flex h-7 w-7 items-center justify-center rounded-lg border border-line text-chip-text transition hover:border-foreground active:border-foreground disabled:opacity-30";
@@ -118,7 +131,8 @@ export default function RecipeForm({
   // When creating, suggested tags wait for your approval; when editing they are already accepted.
   const [tags, setTags] = useState<string[]>(editing ? initial.tags : []);
   const [suggested, setSuggested] = useState<string[]>(editing ? [] : initial.tags);
-  const [selected, setSelected] = useState<string[]>(initial.categories);
+  // A recipe read from a link gets the parent of any subcategory chosen for it (you can still switch the parent off).
+  const [selected, setSelected] = useState<string[]>(() => (editing ? initial.categories : withParents(initial.categories, categories)));
   // The site's categories, plus any made from this screen.
   const [cats, setCats] = useState<Category[]>(categories);
   const [newCategory, setNewCategory] = useState("");
@@ -127,6 +141,11 @@ export default function RecipeForm({
   const [addingCategory, setAddingCategory] = useState(false);
   const [categoryError, setCategoryError] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  // The photo on the source page: found when importing, or fetched again later (a cropped photo has lost its edges).
+  const [remoteUrl, setRemoteUrl] = useState(initial.remoteImageUrl);
+  const [refetched, setRefetched] = useState(false);
+  const [fetchingPhoto, setFetchingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState("");
   const [removeImage, setRemoveImage] = useState(false);
   const [cropping, setCropping] = useState(false);
   // A link that is already saved is noticed as soon as it is imported; the answer is used when saving.
@@ -145,17 +164,17 @@ export default function RecipeForm({
   const [error, setError] = useState("");
 
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
-  const shownImage = removeImage ? null : (preview ?? (initial.storedImage ? `/api/img/${initial.storedImage}` : initial.remoteImageUrl || null));
+  const shownImage = removeImage ? null : (preview ?? (refetched || !initial.storedImage ? remoteUrl || null : `/api/img/${initial.storedImage}`));
   // A photo still on another site is fetched through our own address: otherwise the browser won't let us crop it,
   // and some (Instagram's clean covers) can't even be displayed.
-  const cropSrc = shownImage && shownImage === initial.remoteImageUrl ? `/api/image-proxy?url=${encodeURIComponent(shownImage)}` : shownImage;
+  const cropSrc = shownImage && shownImage === remoteUrl ? `/api/image-proxy?url=${encodeURIComponent(shownImage)}` : shownImage;
   const he = initial.language === "he";
   // The recipe's own categories that no longer exist in the list are still shown, so nothing is lost silently.
   const pickable = [...cats, ...selected.filter((id) => !cats.some((c) => c.id === id)).map((id) => ({ id, name: id }))];
 
   function setRow(i: number, patch: Partial<IngredientRow>) {
     // Changing an amount or unit means the other units must be recalculated when saving.
-    const touches = "amount" in patch || "unit" in patch;
+    const touches = "amount" in patch || "unit" in patch || "extra" in patch;
     setRows((cur) => cur.map((r, idx) => (idx === i ? { ...r, ...patch, ...(touches ? { touched: true } : {}) } : r)));
   }
 
@@ -202,8 +221,33 @@ export default function RecipeForm({
     }
   }
 
+  /** Brings back the full photo of the source page: the one found at import, or one fetched again from the link. */
+  async function originalPhoto() {
+    setPhotoError("");
+    setRemoveImage(false);
+    if (remoteUrl) {
+      setFile(null);
+      setRefetched(true);
+      return;
+    }
+    setFetchingPhoto(true);
+    try {
+      const res = await fetch("/api/source-image", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: sourceUrl.trim() }) });
+      const json = (await res.json()) as { imageUrl?: string | null };
+      if (!res.ok || !json.imageUrl) throw new Error();
+      setRemoteUrl(json.imageUrl);
+      setRefetched(true);
+      setFile(null);
+    } catch {
+      setPhotoError("Couldn't get the photo from the link.");
+    } finally {
+      setFetchingPhoto(false);
+    }
+  }
+
   function toggleCategory(id: string) {
-    setSelected((cur) => (cur.includes(id) ? cur.filter((c) => c !== id) : [...cur, id]));
+    // Choosing a subcategory also chooses its parent when that is not chosen yet.
+    setSelected((cur) => (cur.includes(id) ? cur.filter((c) => c !== id) : withParents([...cur, id], cats)));
   }
 
   function submit(e: React.FormEvent) {
@@ -226,12 +270,13 @@ export default function RecipeForm({
       return;
     }
     setBusy(true);
+    window.dispatchEvent(new CustomEvent("recipe-saving", { detail: true }));
     setError("");
     const ingredients = rows
       .filter((r) => r.name.trim() || r.amount.trim() || (!r.touched && r.original.trim()))
       .map((r) =>
         r.touched
-          ? { name: r.name.trim(), amount: r.amount.trim(), unit: r.unit, convert: true }
+          ? { name: r.name.trim(), amount: r.amount.trim(), unit: r.unit, extra: r.extra.trim(), convert: true }
           : { name: r.name.trim(), original: r.original.trim(), cups: toNumber(r.cups), grams: toNumber(r.grams), ml: toNumber(r.ml), converted: r.converted },
       );
     const cleanSteps = steps.map((s) => s.trim()).filter(Boolean);
@@ -254,7 +299,8 @@ export default function RecipeForm({
       tags,
       categories: selected,
       sourceUrl: sourceUrl.trim(),
-      imageUrl: removeImage || file ? "" : initial.remoteImageUrl,
+      imageUrl: removeImage || file ? "" : remoteUrl,
+      replaceImage: refetched,
       removeImage,
       override: !!overrideId,
     };
@@ -271,11 +317,13 @@ export default function RecipeForm({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save the recipe.");
       setBusy(false);
+      window.dispatchEvent(new CustomEvent("recipe-saving", { detail: false }));
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
 
   return (
-    <form id={formId} onSubmit={submit} className="space-y-5">
+    <form id={formId} onSubmit={submit} noValidate className="space-y-5">
       {replacing && (
         <p role="status" className="flex items-center justify-between gap-3 rounded-xl border border-line bg-accent-soft px-3.5 py-2.5 text-xs font-semibold">
           <span>
@@ -320,6 +368,11 @@ export default function RecipeForm({
                 Crop
               </button>
             )}
+            {sourceUrl.trim().startsWith("http") && !(remoteUrl && shownImage === remoteUrl) && (
+              <button type="button" disabled={fetchingPhoto} className={`${btnGhost} py-2`} onClick={() => void originalPhoto()}>
+                {fetchingPhoto ? "Fetching…" : "Original photo"}
+              </button>
+            )}
             {shownImage && (
               <button
                 type="button"
@@ -333,6 +386,11 @@ export default function RecipeForm({
               </button>
             )}
           </div>
+          {photoError && (
+            <p role="alert" className="mt-1 text-xs text-red-600">
+              {photoError}
+            </p>
+          )}
         </div>
 
         <div>
@@ -511,7 +569,8 @@ export default function RecipeForm({
 
         <div className="space-y-2">
           {rows.map((r, i) => (
-            <div key={i} className={`flex items-center gap-1.5 p-2 ${rowCls}`}>
+            <div key={i} className={`p-2 ${rowCls}`}>
+              <div className="flex items-center gap-1.5">
               <input aria-label="Amount" dir="ltr" inputMode="decimal" placeholder="Amt" value={r.amount} onChange={(e) => setRow(i, { amount: e.target.value })} className="w-14 rounded-lg bg-accent-soft px-2 py-1.5 text-center text-xs font-bold tabular-nums text-foreground outline-none" />
               <select aria-label="Unit" value={r.unit} onChange={(e) => setRow(i, { unit: e.target.value as Unit })} className="rounded-lg bg-accent-soft px-1.5 py-1.5 text-xs font-bold text-ink-2 outline-none">
                 {UNITS.map((u) => (
@@ -524,6 +583,13 @@ export default function RecipeForm({
               <button type="button" aria-label="Remove ingredient" onClick={() => setRows(rows.length > 1 ? rows.filter((_, idx) => idx !== i) : [emptyRow()])} className="p-1 text-muted-2 transition hover:text-rose-600 active:text-rose-600">
                 <TrashIcon className="h-3.5 w-3.5" />
               </button>
+              </div>
+              {r.extra && (
+                <label className="mt-1.5 flex items-center gap-1.5 ps-1">
+                  <span className="shrink-0 text-[11px] font-semibold text-muted">Also written as</span>
+                  <input aria-label="Second amount" dir="auto" value={r.extra} onChange={(e) => setRow(i, { extra: e.target.value })} className="min-w-0 flex-1 rounded-lg bg-accent-soft px-2 py-1 text-xs font-bold text-ink-2 outline-none" />
+                </label>
+              )}
             </div>
           ))}
         </div>

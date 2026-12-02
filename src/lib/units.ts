@@ -4,7 +4,7 @@ export const UNITS: Unit[] = ["g", "ml", "cups", "tbsp", "tsp", "oz", "pcs"];
 
 /** How each unit may be written in a source, Hebrew or English. */
 const UNIT_WORDS: [RegExp, Unit][] = [
-  [/^(g|gr|grams?|גרם|גר['׳]?)$/i, "g"],
+  [/^(g|gr|grams?|גרם|גרמים|גר['׳’]?|ג['׳’])$/i, "g"],
   [/^(ml|מ["״]ל)$/i, "ml"],
   [/^(cups?|כוס|כוסות)$/i, "cups"],
   [/^(tbsp|tablespoons?|כף|כפות)$/i, "tbsp"],

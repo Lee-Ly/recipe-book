@@ -16,7 +16,7 @@ export async function PUT(req: Request, { params }: Ctx) {
     const input = await readRecipeForm(req);
     let image = existing.image;
     let warning: string | null = null;
-    if (input.file || (input.imageUrl && (!existing.image || input.override))) {
+    if (input.file || (input.imageUrl && (!existing.image || input.override || input.replaceImage))) {
       const stored = await storeImageFor(id, input);
       warning = stored.warning;
       if (stored.name) {

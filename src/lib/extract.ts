@@ -72,6 +72,15 @@ async function instagramCover(url: URL): Promise<string | null> {
   }
 }
 
+/** The photo of a link's page (for an Instagram post, its clean cover), to fetch the full picture again after a crop. Null if none. */
+export async function sourceImage(rawUrl: string): Promise<string | null> {
+  const url = parsePublicUrl(rawUrl);
+  const res = await safeFetch(url);
+  const cover = instagramCover(/\/(p|reels?|tv)\//.test(url.pathname) ? url : new URL(res.url));
+  const page = res.ok ? parsePage(await res.text()) : null;
+  return (await cover) ?? page?.imageUrl ?? null;
+}
+
 export async function extractRecipe(rawUrl: string, pastedText: string): Promise<ExtractResult> {
   const url = rawUrl.trim() ? parsePublicUrl(rawUrl) : null;
   let page: PageInfo | null = null;

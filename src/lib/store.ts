@@ -94,6 +94,7 @@ export async function getTaxonomy(): Promise<Taxonomy> {
 export type TaxonomyChange =
   | { op: "addCategory"; name: string; parent?: string }
   | { op: "setParent"; id: string; parent: string | null }
+  | { op: "moveCategory"; id: string; ref: string; place: "before" | "after" | "into" }
   | { op: "renameCategory"; id: string; name: string }
   | { op: "deleteCategory"; id: string }
   | { op: "addTag"; name: string }
@@ -118,6 +119,23 @@ export async function changeTaxonomy(change: TaxonomyChange): Promise<Taxonomy> 
     const parent = change.parent ? tax.categories.find((x) => x.id === change.parent && !x.parent && x.id !== change.id) : undefined;
     if (c && !change.parent) delete c.parent;
     else if (c && parent && childrenOf(tax.categories, c.id).length === 0) c.parent = parent.id;
+  } else if (change.op === "moveCategory") {
+    // Drag and drop: put a category before or after another (at that one's level), or under it (as its last subcategory).
+    const c = tax.categories.find((x) => x.id === change.id);
+    const ref = tax.categories.find((x) => x.id === change.ref);
+    if (c && ref && c.id !== ref.id) {
+      const parent = change.place === "into" ? (ref.parent ? null : ref.id) : (ref.parent ?? undefined);
+      const hasKids = childrenOf(tax.categories, c.id).length > 0;
+      if (parent !== null && parent !== c.id && !(parent && hasKids)) {
+        tax.categories = tax.categories.filter((x) => x.id !== c.id);
+        if (parent) c.parent = parent;
+        else delete c.parent;
+        let at = tax.categories.findIndex((x) => x.id === ref.id);
+        if (change.place === "after") at += 1;
+        if (change.place === "into") at = tax.categories.reduce((last, x, i) => (x.parent === ref.id ? i : last), at) + 1;
+        tax.categories.splice(at, 0, c);
+      }
+    }
   } else if (change.op === "renameCategory") {
     const name = change.name.trim();
     const c = tax.categories.find((x) => x.id === change.id);

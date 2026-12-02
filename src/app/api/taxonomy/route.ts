@@ -14,6 +14,9 @@ export async function POST(req: Request) {
     case "setParent":
       change = { op: "setParent", id: s(body.id), parent: s(body.parent) || null };
       break;
+    case "moveCategory":
+      if (body.place === "before" || body.place === "after" || body.place === "into") change = { op: "moveCategory", id: s(body.id), ref: s(body.ref), place: body.place };
+      break;
     case "renameCategory":
       change = { op: "renameCategory", id: s(body.id), name: s(body.name) };
       break;

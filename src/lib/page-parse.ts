@@ -136,6 +136,7 @@ export function focusRecipeText(text: string): string {
 }
 
 export function parsePage(html: string): PageInfo {
+  const bodyText = focusRecipeText(stripTags(dropLinkOnlyBlocks(html)));
   let recipe: Json | null = null;
   const scripts = html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
   for (const s of scripts) {
@@ -156,10 +157,13 @@ export function parsePage(html: string): PageInfo {
     const steps = instructionLines(recipe.recipeInstructions).map((s) => dropLinkOnlyBlocks(decodeEntities(s)).replace(/<[^>]+>/g, " "));
     // Baking / cooking time only, never preparation or total time.
     const minutes = isoDurationToMinutes(recipe.cookTime);
+    const pan = /לתבנית\s+[^\n:]{2,50}/.exec(bodyText)?.[0].trim();
     recipeText = [
       `Title: ${decodeEntities(String(recipe.name ?? title ?? ""))}`,
       recipe.recipeYield ? `Yield: ${asArray(recipe.recipeYield as string).join(" ")}` : "",
       minutes ? `Time listed by the site (check it against the instructions): ${minutes} minutes` : "",
+      // A pan named in the ingredient list's heading ("לתבנית אינגליש קייק אחת:") is not part of the page's recipe data.
+      pan ? `Pan written on the page: ${pan}` : "",
       "Ingredients:",
       ...ingredients,
       "Instructions:",
@@ -176,6 +180,6 @@ export function parsePage(html: string): PageInfo {
     imageUrl,
     author: nameFrom(recipe?.author) ?? metaContent(html, "og:site_name"),
     recipeText,
-    bodyText: focusRecipeText(stripTags(dropLinkOnlyBlocks(html))),
+    bodyText,
   };
 }
