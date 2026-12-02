@@ -1,4 +1,5 @@
 import { childrenOf, DEFAULT_CATEGORIES, isBakingName, type Category, type Taxonomy } from "./categories";
+import { cleanIngredient } from "./fallback-parser";
 import type { Backend } from "./store-backend";
 import { localBackend } from "./store-local";
 import { createSupabaseBackend } from "./store-supabase";
@@ -17,7 +18,11 @@ const IMAGE_TYPES: Record<string, string> = {
 };
 
 /** Recipes saved before a field existed get its default. */
-const withDefaults = (r: Partial<Recipe>) => ({ author: "", servings: null, pan: null, favorite: false, notes: "", ...r }) as Recipe;
+const withDefaults = (r: Partial<Recipe>) => {
+  const recipe = { author: "", servings: null, pan: null, favorite: false, notes: "", ...r } as Recipe;
+  // Older recipes may hold the whole line in an ingredient's amount.
+  return { ...recipe, ingredients: (recipe.ingredients ?? []).map(cleanIngredient) } as Recipe;
+};
 
 export async function listRecipes(): Promise<Recipe[]> {
   const all = (await backend.listRecipes()).map(withDefaults);

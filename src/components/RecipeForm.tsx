@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { shrinkFile } from "@/lib/browser-image";
 import { categoryName, inOrder, type Category } from "@/lib/categories";
-import { PAN_SHAPES } from "@/lib/pan";
+import { matchPreset, PAN_PRESETS, panLabel, presetLabel } from "@/lib/pan";
 import { sourceKey } from "@/lib/source-url";
 import type { Ingredient, Pan, RecipeDraft } from "@/lib/types";
 import { parseWritten, UNITS, unitFromWord, type Unit } from "@/lib/units";
 import CropDialog from "./CropDialog";
 import DuplicateDialog from "./DuplicateDialog";
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from "./icons";
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, RefreshIcon, TrashIcon, XIcon } from "./icons";
 import TagEditor from "./TagEditor";
 import { btnDark, btnDashed, btnGhost, btnText, categoryToggle, fieldLabel, inputCls, panelCls, rowCls } from "./ui";
 
@@ -52,7 +52,9 @@ interface IngredientRow {
 const short = (n: number) => String(Math.round(n * 100) / 100);
 
 function toRow(i: Ingredient): IngredientRow {
-  const base = { name: i.name, touched: false, extra: /\(([^)]*)\)\s*$/.exec(i.original)?.[1]?.trim() ?? "", original: i.original, cups: i.cups?.toString() ?? "", grams: i.grams?.toString() ?? "", ml: i.ml?.toString() ?? "", converted: i.converted };
+  // A second amount ("100 גרם" in "1 כוס (100 גרם)") is shown in brackets after the name, so it can be edited like the rest of the text.
+  const extra = /\(([^)]*)\)\s*$/.exec(i.original)?.[1]?.trim() ?? "";
+  const base = { name: extra ? `${i.name} (${extra})` : i.name, touched: false, extra, original: i.original, cups: i.cups?.toString() ?? "", grams: i.grams?.toString() ?? "", ml: i.ml?.toString() ?? "", converted: i.converted };
   // Show the amount and unit the source was written in; otherwise grams, then ml, then cups.
   // "1/2 כוס+2 כפות": the amount box shows the first part (the whole text is kept while the row is untouched).
   const written = parseWritten(i.original.replace(/\s*\+\s*\d+(?:[.,/]\d+)?\s*[^\s(]+/, ""));
@@ -62,6 +64,15 @@ function toRow(i: Ingredient): IngredientRow {
   if (i.cups != null) return { ...base, amount: short(i.cups), unit: "cups" };
   const lead = /^\s*(\d+(?:[.,]\d+)?)/.exec(i.original);
   return { ...base, amount: lead ? lead[1] : "", unit: "pcs" };
+}
+
+/** "קמח (100 גרם)": a bracket that holds an amount is the line's second amount (coloured like the first one), not part of the name. */
+function splitName(text: string): { name: string; extra: string } {
+  for (const m of text.matchAll(/\(([^)]*)\)/g)) {
+    const w = parseWritten(m[1].trim());
+    if (w && w.unit !== "pcs") return { name: text.replace(m[0], " ").replace(/\s+/g, " ").trim(), extra: m[1].trim() };
+  }
+  return { name: text.trim(), extra: "" };
 }
 
 const emptyRow = (): IngredientRow => ({ name: "", amount: "", unit: "g", touched: true, extra: "", original: "", cups: "", grams: "", ml: "", converted: false });
@@ -125,9 +136,8 @@ export default function RecipeForm({
   const [oven, setOven] = useState(initial.ovenCelsius?.toString() ?? "");
   const [minutes, setMinutes] = useState(initial.totalMinutes?.toString() ?? "");
   const [servings, setServings] = useState(initial.servings?.toString() ?? "");
-  const [panShape, setPanShape] = useState<Pan["shape"] | "">(initial.pan?.shape ?? "");
-  const [panA, setPanA] = useState(initial.pan?.a.toString() ?? "");
-  const [panB, setPanB] = useState(initial.pan?.b?.toString() ?? "");
+  // The pan is one of the site's list; a saved pan that is not in the list stays as "custom" until another is chosen.
+  const [panId, setPanId] = useState(() => (initial.pan ? (matchPreset(initial.pan)?.id ?? "custom") : ""));
   // When creating, suggested tags wait for your approval; when editing they are already accepted.
   const [tags, setTags] = useState<string[]>(editing ? initial.tags : []);
   const [suggested, setSuggested] = useState<string[]>(editing ? [] : initial.tags);
@@ -174,7 +184,7 @@ export default function RecipeForm({
 
   function setRow(i: number, patch: Partial<IngredientRow>) {
     // Changing an amount or unit means the other units must be recalculated when saving.
-    const touches = "amount" in patch || "unit" in patch || "extra" in patch;
+    const touches = "amount" in patch || "unit" in patch;
     setRows((cur) => cur.map((r, idx) => (idx === i ? { ...r, ...patch, ...(touches ? { touched: true } : {}) } : r)));
   }
 
@@ -274,14 +284,15 @@ export default function RecipeForm({
     setError("");
     const ingredients = rows
       .filter((r) => r.name.trim() || r.amount.trim() || (!r.touched && r.original.trim()))
-      .map((r) =>
-        r.touched
-          ? { name: r.name.trim(), amount: r.amount.trim(), unit: r.unit, extra: r.extra.trim(), convert: true }
-          : { name: r.name.trim(), original: r.original.trim(), cups: toNumber(r.cups), grams: toNumber(r.grams), ml: toNumber(r.ml), converted: r.converted },
-      );
+      .map((r) => {
+        const { name, extra } = splitName(r.name);
+        // Changing the bracketed amount counts like changing the amount: the other units are worked out again.
+        return r.touched || extra !== r.extra
+          ? { name, amount: r.amount.trim(), unit: r.unit, extra, convert: true }
+          : { name, original: r.original.trim(), cups: toNumber(r.cups), grams: toNumber(r.grams), ml: toNumber(r.ml), converted: r.converted };
+      });
     const cleanSteps = steps.map((s) => s.trim()).filter(Boolean);
-    const a = toNumber(panA);
-    const pan: Pan | null = panShape && a && a > 0 ? { shape: panShape, a, b: panShape === "rect" ? (toNumber(panB) ?? a) : null } : null;
+    const pan: Pan | null = panId === "custom" ? initial.pan : (PAN_PRESETS.find((p) => p.id === panId)?.pan ?? null);
     // A recipe typed by hand has no detected language, so it follows the letters used.
     const typedHebrew = /[֐-׿]/.test([title, ...rows.map((r) => r.name), ...cleanSteps].join(" "));
     const language = typedHebrew ? "he" : initial.title ? initial.language : "en";
@@ -344,8 +355,24 @@ export default function RecipeForm({
       <div className={`${panelCls} space-y-4 p-4`}>
         <div>
           <span className={fieldLabel}>Photo</span>
-          <div className="aspect-video w-full overflow-hidden rounded-xl border border-line bg-card">
-            {cropSrc ? <img src={cropSrc} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-xs text-muted-2">No photo</div>}
+          <div className="relative">
+            <div className="aspect-video w-full overflow-hidden rounded-xl border border-line bg-card">
+              {cropSrc ? <img src={cropSrc} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-xs text-muted-2">No photo</div>}
+            </div>
+            {shownImage && (
+              <button
+                type="button"
+                aria-label="Remove photo"
+                title="Remove photo"
+                onClick={() => {
+                  setFile(null);
+                  setRemoveImage(true);
+                }}
+                className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80 active:bg-black/80"
+              >
+                <XIcon className="h-4 w-4" />
+              </button>
+            )}
           </div>
           <div className="mt-2 flex items-center gap-2">
             <label className={`${btnGhost} cursor-pointer py-2`}>
@@ -369,20 +396,8 @@ export default function RecipeForm({
               </button>
             )}
             {sourceUrl.trim().startsWith("http") && !(remoteUrl && shownImage === remoteUrl) && (
-              <button type="button" disabled={fetchingPhoto} className={`${btnGhost} py-2`} onClick={() => void originalPhoto()}>
-                {fetchingPhoto ? "Fetching…" : "Original photo"}
-              </button>
-            )}
-            {shownImage && (
-              <button
-                type="button"
-                className={btnText}
-                onClick={() => {
-                  setFile(null);
-                  setRemoveImage(true);
-                }}
-              >
-                Remove
+              <button type="button" disabled={fetchingPhoto} aria-label="Get the photo from the link again" title="Get the photo from the link again" className={`${btnGhost} !w-9 !px-0 py-2`} onClick={() => void originalPhoto()}>
+                <RefreshIcon className={`h-4 w-4 ${fetchingPhoto ? "animate-spin" : ""}`} />
               </button>
             )}
           </div>
@@ -518,28 +533,15 @@ export default function RecipeForm({
         <p className="text-[12px] text-muted">Cook min is the baking or cooking time only, not preparation.</p>
         <div>
           <span className={fieldLabel}>Pan size (for baking)</span>
-          <div className="flex items-center gap-1.5">
-            <select aria-label="Pan shape" value={panShape} onChange={(e) => setPanShape(e.target.value as Pan["shape"] | "")} className={`${inputCls} !w-auto shrink-0 !px-2`}>
-              <option value="">No pan</option>
-              {PAN_SHAPES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            {panShape && (
-              <>
-                <input aria-label={panShape === "round" ? "Diameter in cm" : panShape === "square" ? "Side in cm" : "Length in cm"} type="number" inputMode="decimal" min="1" step="any" placeholder={panShape === "round" ? "Diameter" : panShape === "square" ? "Side" : "Length"} value={panA} onChange={(e) => setPanA(e.target.value)} className={`${inputCls} !w-auto min-w-0 max-w-28 flex-1 !px-2 text-center placeholder:text-xs`} />
-                {panShape === "rect" && (
-                  <>
-                    <span className="text-muted">×</span>
-                    <input aria-label="Width in cm" type="number" inputMode="decimal" min="1" step="any" placeholder="Width" value={panB} onChange={(e) => setPanB(e.target.value)} className={`${inputCls} !w-auto min-w-0 max-w-28 flex-1 !px-2 text-center placeholder:text-xs`} />
-                  </>
-                )}
-                <span className="text-xs font-bold text-muted">cm</span>
-              </>
-            )}
-          </div>
+          <select aria-label="Pan" value={panId} onChange={(e) => setPanId(e.target.value)} className={inputCls}>
+            <option value="">No pan</option>
+            {initial.pan && !matchPreset(initial.pan) && <option value="custom">{panLabel(initial.pan)} (not in the list)</option>}
+            {PAN_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {presetLabel(p)}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -551,7 +553,7 @@ export default function RecipeForm({
             Paste Bulk List
           </button>
         </div>
-        <p className="text-[12px] text-muted">Type one amount and unit. Cups, grams and ml are worked out for you when you save.</p>
+        <p className="text-[12px] text-muted">Type one amount and unit. Cups, grams and ml are worked out for you when you save. A second amount can go in brackets after the name, like &ldquo;flour (125 g)&rdquo;.</p>
 
         {bulkOpen && (
           <div className={`${rowCls} space-y-2 p-3`}>
@@ -584,12 +586,6 @@ export default function RecipeForm({
                 <TrashIcon className="h-3.5 w-3.5" />
               </button>
               </div>
-              {r.extra && (
-                <label className="mt-1.5 flex items-center gap-1.5 ps-1">
-                  <span className="shrink-0 text-[11px] font-semibold text-muted">Also written as</span>
-                  <input aria-label="Second amount" dir="auto" value={r.extra} onChange={(e) => setRow(i, { extra: e.target.value })} className="min-w-0 flex-1 rounded-lg bg-accent-soft px-2 py-1 text-xs font-bold text-ink-2 outline-none" />
-                </label>
-              )}
             </div>
           ))}
         </div>

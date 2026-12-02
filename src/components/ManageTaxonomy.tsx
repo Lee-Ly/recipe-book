@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
-import { childrenOf, inOrder, type Category, type Taxonomy } from "@/lib/categories";
+import { childrenOf, inOrder, type Taxonomy } from "@/lib/categories";
 import ConfirmDialog from "./ConfirmDialog";
 import { PlusIcon, TrashIcon } from "./icons";
 import { btnDark, inputCls, panelCls, rowCls } from "./ui";

@@ -1,4 +1,5 @@
 import { parseWithRules } from "./fallback-parser";
+import { nearestPan } from "./pan";
 import { geminiConfigured, structureWithGemini } from "./gemini";
 import { getTaxonomy } from "./store";
 import { parsePage, type PageInfo } from "./page-parse";
@@ -135,6 +136,8 @@ export async function extractRecipe(rawUrl: string, pastedText: string): Promise
   // Without the AI, the first line of a post is a whole sentence: use the dish name cut from it.
   if (!draft.title || (post && !usedAi && !pasted)) draft.title = fallbackTitle;
   if (!draft.author) draft.author = guessAuthor(url, page);
+  // Imported pans are always one of the site's list: the closest size.
+  if (draft.pan) draft.pan = nearestPan(draft.pan);
   const needsText = draft.ingredients.length === 0;
   if (needsText && !notice) {
     notice = social

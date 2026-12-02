@@ -6,11 +6,12 @@ export function isBaking(recipeCategories: string[], categories: Category[]): bo
   return recipeCategories.some((id) => isBakingCategory(categories, id));
 }
 
-export const PAN_SHAPES: { id: Pan["shape"]; label: string }[] = [
-  { id: "round", label: "Round" },
-  { id: "square", label: "Square" },
-  { id: "rect", label: "Rectangle" },
-];
+/** The name of a listed pan in the editor's pan list. */
+export function presetLabel(p: PanPreset): string {
+  if (p.pan.shape === "round") return `Round ${p.pan.a} cm · ${Math.round(p.area)} cm²`;
+  const name = p.id === "loaf" ? "English cake (loaf) 30×10 cm" : p.id === "loaf-2" ? "2 English cakes (loaf 30×10 each)" : p.en;
+  return `${name} · ${Math.round(p.area)} cm²`;
+}
 
 /** The owner's pan list. Areas (cm²) are the owner's own table, so the multipliers match it exactly. */
 export interface PanPreset {
@@ -39,6 +40,8 @@ export const PAN_PRESETS: PanPreset[] = [
   roundPan(26, 531),
   roundPan(28, 615),
   boxPan("loaf", "אינגליש קייק", "Loaf", 30, 10),
+  // Two loaf pans (2 x 300 = 600 cm²). Stored as 60x10, a size no other listed pan has, so it is told apart from 30x20.
+  { id: "loaf-2", he: "2 אינגליש קייק", en: "2 English cakes", pan: { shape: "rect", a: 60, b: 10 }, area: 600 },
   boxPan("square-20", "", "", 20, 20),
   boxPan("square-24", "", "", 24, 24),
   boxPan("rect-30x20", "", "", 30, 20),
@@ -60,6 +63,21 @@ export function panArea(pan: Pan): number {
   if (listed) return listed.area;
   if (pan.shape === "round") return 3.14 * (pan.a / 2) ** 2;
   return pan.a * (pan.b ?? pan.a);
+}
+
+/**
+ * The listed pan most like `pan`: the same family (round, or square/rectangle) with the closest area in cm²
+ * (a listed size is returned as it is). Imported pans are always one of the list.
+ */
+export function nearestPan(pan: Pan): Pan {
+  const listed = matchPreset(pan);
+  if (listed) return listed.pan;
+  const round = pan.shape === "round";
+  const area = panArea(pan);
+  // "2 English cakes" is never a guess for a size found in a recipe.
+  const family = PAN_PRESETS.filter((p) => p.id !== "loaf-2" && (p.pan.shape === "round") === round);
+  const best = family.reduce((a, b) => (Math.abs(b.area - area) < Math.abs(a.area - area) ? b : a));
+  return best.pan;
 }
 
 export function panLabel(pan: Pan): string {

@@ -1,5 +1,6 @@
 import type { Category } from "./categories";
 import { asPackets } from "./equivalents";
+import { cleanIngredient } from "./fallback-parser";
 import type { Ingredient, Pan, RecipeDraft } from "./types";
 import { parseWritten } from "./units";
 
@@ -111,6 +112,7 @@ export function normalizeDraft(raw: Record<string, unknown>, knownCategories?: S
       };
     })
     .filter((i) => i.name || i.original)
+    .map(cleanIngredient)
     .map((i) => {
       // An amount written in grams ("350 ג'") always counts as grams, even if the answer left grams empty.
       const written = parseWritten(i.original);

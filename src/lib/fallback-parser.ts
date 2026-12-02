@@ -121,6 +121,19 @@ function parseIngredient(raw: string): Ingredient {
   return asPackets(out);
 }
 
+/**
+ * An ingredient whose "original" holds the whole line ("50 גרם חמאה מומסת", the AI sometimes answers like that) is split: the amount
+ * stays in "original", the rest is the name ("חמאה מומסת"). An amount written in words becomes digits ("שני שליש כוס" -> "2/3 כוס").
+ */
+export function cleanIngredient(ing: Ingredient): Ingredient {
+  if (!ing.original) return ing;
+  const parsed = parseIngredient(ing.original);
+  // Only when the name found after the amount contains the name we already have; "2 כפות גדושות" keeps its name.
+  if (parsed.original && ing.name && parsed.name.includes(ing.name)) return { ...ing, original: parsed.original, name: parsed.name };
+  const digits = wordsToDigits(ing.original);
+  return digits === ing.original ? ing : { ...ing, original: digits };
+}
+
 function fahrenheitToCelsius(text: string): { text: string; celsius: number | null } {
   let celsius: number | null = null;
   const converted = text.replace(/(\d{3})\s*°?\s*F\b/g, (_, f: string) => {

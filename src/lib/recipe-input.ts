@@ -35,9 +35,13 @@ async function convertTypedIngredients(raw: unknown[]): Promise<void> {
     const amount = Number(row.amount);
     const unit = row.unit as Unit;
     if (!Number.isFinite(amount) || amount <= 0 || !UNITS.includes(unit)) {
-      // Nothing usable was typed (no amount): keep just the name.
-      row.cups = row.grams = row.ml = null;
-      row.original = "";
+      // No main amount was typed: keep the name, and the amount written in brackets after it, if any.
+      const only = typeof row.extra === "string" ? row.extra.trim().replace(/^\(|\)$/g, "").trim() : "";
+      const w = only ? parseWritten(only) : null;
+      row.cups = w?.unit === "cups" ? w.amount : null;
+      row.grams = w?.unit === "g" ? w.amount : null;
+      row.ml = w?.unit === "ml" ? w.amount : null;
+      row.original = only;
       row.converted = false;
       continue;
     }
