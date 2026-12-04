@@ -27,6 +27,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: "main", name: "מנות עיקריות", en: "Main dish" },
   { id: "soup", name: "מרקים", en: "Soup" },
   { id: "salad", name: "סלטים", en: "Salad" },
+  { id: "drinks", name: "משקאות", en: "Drinks" },
 ];
 
 const BAKING_WORDS = /עוג|לחם|מאפ|בצק|קינוח|פאי|טארט|cake|cookie|bread|pastr|dough|dessert|\bpie|tart|muffin/i;

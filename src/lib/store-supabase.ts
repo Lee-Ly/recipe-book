@@ -45,6 +45,22 @@ export function createSupabaseBackend(url: string, secretKey: string): Backend {
       const { error } = await db.from("site_settings").upsert({ key, data: value });
       check(`saving setting ${key}`, error);
     },
+    async upsertPush(row) {
+      const { error } = await db
+        .from("push_timers")
+        .upsert({ endpoint: row.endpoint, timer_id: row.timerId, subscription: row.subscription, label: row.label, ends_at: new Date(row.endsAt).toISOString() });
+      check("saving a timer notification", error);
+    },
+    async deletePush(endpoint, timerId) {
+      const { error } = await db.from("push_timers").delete().eq("endpoint", endpoint).eq("timer_id", timerId);
+      check("removing a timer notification", error);
+    },
+    async takeDuePush(nowMs) {
+      // Deleting and reading back in one step claims the rows, so two runs never send the same timer.
+      const { data, error } = await db.from("push_timers").delete().lte("ends_at", new Date(nowMs).toISOString()).select();
+      check("taking due timers", error);
+      return (data ?? []).map((r) => ({ endpoint: r.endpoint, timerId: r.timer_id, subscription: r.subscription, label: r.label, endsAt: Date.parse(r.ends_at) }));
+    },
     async putImage(name, data, contentType) {
       const { error } = await db.storage.from(BUCKET).upload(name, data, { contentType, upsert: true });
       check("uploading a photo", error);

@@ -41,9 +41,35 @@ export function wordsToDigits(line: string): string {
   // "כוס וחצי קמח" -> "1½ כוס קמח"
   m = /^(כוס|כף|כפית)\s+ו(חצי|רבע|שליש)(?=\s)/.exec(line);
   if (m) return `1${FRACTION_WORD_CHARS[m[2]]} ${m[1]}${line.slice(m[0].length)}`;
+  // "חצי כוס חלב" -> "1/2 כוס חלב", "רבע כוס" -> "1/4 כוס"
+  m = /^(חצי|רבע|שליש)(?=\s)/.exec(line);
+  if (m) return `1/${{ חצי: 2, רבע: 4, שליש: 3 }[m[1] as "חצי" | "רבע" | "שליש"]}${line.slice(m[0].length)}`;
+  // "1 וחצי כוסות" -> "1½ כוסות", "2 ורבע" -> "2¼"
+  m = /^(\d+)\s+ו(חצי|רבע|שליש)(?=\s)/.exec(line);
+  if (m) return `${m[1]}${FRACTION_WORD_CHARS[m[2]]}${line.slice(m[0].length)}`;
   m = new RegExp(`^(${NUMBER_WORD})(?=\\s)`).exec(line);
   if (m) return `${WORD_NUMBERS[m[1]]}${line.slice(m[0].length)}`;
   return line;
+}
+
+/**
+ * An ingredient with no amount ("בקבוק יין") keeps the word order of the source line: when the AI's name holds the same words
+ * in another order ("יין בקבוק"), the line as written is the name.
+ */
+export function restoreNameOrder(ings: Ingredient[], source: string): Ingredient[] {
+  const lines = source.split(/\r?\n/).map((l) => l.replace(/^[\s\-–•*·▪●]+/, "").trim()).filter((l) => l && l.length < 80);
+  const key = (s: string) => s.toLowerCase().split(/[\s,]+/).filter(Boolean).sort().join(" ");
+  return ings.map((ing) => {
+    if (ing.original || !ing.name) return ing;
+    const k = key(ing.name);
+    const line = lines.find((l) => l !== ing.name && key(l) === k);
+    return line ? { ...ing, name: line } : ing;
+  });
+}
+
+/** A step written with its own number in the post ("1. נערבב", "2) ...", "שלב 3:") loses it: the page numbers the steps itself. */
+export function stripStepNumber(step: string): string {
+  return step.replace(/^[\s⁠‎‏]*(?:(?:\d{1,2}\s*[.)\-–:]|\(\d{1,2}\)|שלב\s*\d{1,2}\s*[.):\-–]?)(?=\s)|\d{1,2}[.)](?=\s*\p{L}))[\s⁠‎‏]*/u, "").trim();
 }
 
 function parseQty(text: string): number | null {
@@ -165,7 +191,14 @@ function nameWithText(name: string, text: string): string {
 export function cleanIngredient(ing: Ingredient): Ingredient {
   // One egg is "1 ביצה", not just "ביצה".
   if ((!ing.original || ing.original === ing.name) && /^(ביצה|egg)(\s|$)/i.test(ing.name)) return { ...ing, original: "1" };
-  if (!ing.original) return ing;
+  if (!ing.original) {
+    // The AI sometimes leaves the amount in the name ("שליש כוס סוכר", "2 תפוחים"): take it out of there.
+    if (wordsToDigits(ing.name) !== ing.name || /^\d/.test(ing.name)) {
+      const parsed = parseIngredient(ing.name);
+      if (parsed.original) return { ...ing, original: parsed.original, name: parsed.name, cups: ing.cups ?? parsed.cups, grams: ing.grams ?? parsed.grams, ml: ing.ml ?? parsed.ml };
+    }
+    return ing;
+  }
   // A vague quantity ("מעט", "חופן", "קורט", "a pinch") is not a measured amount: it stays in the name text, in black.
   const vague = VAGUE.exec(ing.original.trim());
   if (vague && ing.name) {
@@ -281,7 +314,7 @@ export function parseWithRules(text: string, fallbackTitle: string): RecipeDraft
 
   let ovenCelsius: number | null = null;
   const steps = methodLines.map((s) => {
-    const { text: t, celsius } = fahrenheitToCelsius(s);
+    const { text: t, celsius } = fahrenheitToCelsius(stripStepNumber(s));
     ovenCelsius ??= celsius;
     const c = /(\d{2,3})\s*(?:°\s*C|מעלות|degrees)/i.exec(t);
     if (c) ovenCelsius ??= Number(c[1]);

@@ -1,4 +1,4 @@
-import { parseWithRules, restoreSecondAmounts } from "./fallback-parser";
+import { parseWithRules, restoreNameOrder, restoreSecondAmounts } from "./fallback-parser";
 import { nearestPan } from "./pan";
 import { geminiConfigured, structureWithGemini } from "./gemini";
 import { getTaxonomy } from "./store";
@@ -16,13 +16,14 @@ function cleanSocialCaption(description: string): string {
  * A Facebook video's "title" is the whole post: `6.9K views · 7.4K reactions | text... | Page name`.
  * `text` is the post without those two ends, `title` the dish name from its first line.
  */
-function readFacebookTitle(raw: string): { text: string; title: string } {
-  const text = raw
+function readFacebookTitle(raw: string): { text: string; title: string; author: string } {
+  const noCounts = raw
     .replace(/[‎‏]/g, "")
-    .replace(/^[^|\n]*(?:views|reactions|comments|shares|צפיות|רגשות|תגובות|שיתופים)[^|\n]*\|\s*/i, "")
-    .replace(/\s*\|[^|\n]{1,60}$/, "")
-    .trim();
-  return { text, title: dishName(text) };
+    .replace(/^[^|\n]*(?:views|reactions|comments|shares|צפיות|רגשות|תגובות|שיתופים)[^|\n]*\|\s*/i, "");
+  // The page's name is the last part after "|": "... תהנו | Gal Shemo".
+  const page = /\s*\|\s*([^|\n]{1,60})$/.exec(noCounts);
+  const text = noCounts.replace(/\s*\|[^|\n]{1,60}$/, "").trim();
+  return { text, title: dishName(text), author: page?.[1].trim() ?? "" };
 }
 
 /** The dish name from a post's first line: it usually comes before a dash or the end of the first sentence. */
@@ -124,7 +125,7 @@ export async function extractRecipe(rawUrl: string, pastedText: string): Promise
     try {
       const taxonomy = await getTaxonomy();
       draft = await structureWithGemini(source, taxonomy.categories, taxonomy.tags);
-      draft.ingredients = restoreSecondAmounts(draft.ingredients, source);
+      draft.ingredients = restoreNameOrder(restoreSecondAmounts(draft.ingredients, source), source);
       usedAi = true;
     } catch (err) {
       console.error("Gemini extraction failed:", err instanceof Error ? err.message : err);
@@ -136,7 +137,7 @@ export async function extractRecipe(rawUrl: string, pastedText: string): Promise
 
   // Without the AI, the first line of a post is a whole sentence: use the dish name cut from it.
   if (!draft.title || (post && !usedAi && !pasted)) draft.title = fallbackTitle;
-  if (!draft.author) draft.author = guessAuthor(url, page);
+  if (!draft.author) draft.author = facebook?.author || guessAuthor(url, page);
   // Imported pans are always one of the site's list: the closest size.
   if (draft.pan) draft.pan = nearestPan(draft.pan);
   const needsText = draft.ingredients.length === 0;

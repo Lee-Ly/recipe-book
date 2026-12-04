@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PlusIcon } from "./icons";
+import LogoLink from "./LogoLink";
 import SiteHeader from "./SiteHeader";
 import { btnPrimary, headerTitleCls } from "./ui";
 
@@ -8,12 +9,12 @@ export default function Header({ canAdd = true }: { canAdd?: boolean }) {
   return (
     <SiteHeader
       left={
-        <Link href="/" className="flex items-center gap-2">
+        <LogoLink>
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-sm font-bold text-background">R.</span>
           <span className={headerTitleCls}>
             Recipe Book<span className="text-accent">.</span>
           </span>
-        </Link>
+        </LogoLink>
       }
       right={
         canAdd ? (

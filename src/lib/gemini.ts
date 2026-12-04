@@ -1,6 +1,6 @@
 import type { Category } from "./categories";
 import { asPackets } from "./equivalents";
-import { cleanIngredient } from "./fallback-parser";
+import { cleanIngredient, stripStepNumber } from "./fallback-parser";
 import type { Ingredient, Pan, RecipeDraft } from "./types";
 import { parseWritten } from "./units";
 
@@ -61,12 +61,12 @@ function buildPrompt(text: string, categories: Category[], knownTags: string[]):
 Rules:
 - Keep the recipe's original language (Hebrew stays Hebrew, English stays English) for the title, ingredient names, steps and tags. Never translate. Set "language" to "he", "en", etc.
 - For each ingredient keep "original" = the amount AND its unit exactly as written (e.g. "1/4 כוס", "1 כפית", "2 tbsp", "6"), including a second amount the source writes in brackets or after a dash ("כוס (100 גר') שקדים" -> original "כוס (100 גר')", name "שקדים"). "original" never holds the ingredient's name or any other words of the line: when the line has no amount ("גרידת לימון מחצי לימון", "אבקת סוכר", "lemon zest"), "original" is an empty string and "name" is the whole line. Never change the unit the source used in "original" (a teaspoon stays a teaspoon, not 5 ml). Fill cups, grams and ml as numbers. Use the amounts written in the source when they exist and set converted=false. Otherwise calculate them from the ingredient's real density (1 cup = 240 ml) and set converted=true. Use null when a value does not apply or cannot be known (e.g. "a pinch"). Only fill cups when the source gives the amount in cups, or the ingredient is naturally measured in cups (flour, sugar, oats, milk, oil). For teaspoons, tablespoons, pinches or single items leave cups null and give grams and/or ml instead. Fill ml only for liquids (water, milk, oil, syrup, cream, extracts); for dry or solid ingredients (flour, oats, nuts, sugar, butter) ml must be null.
-- Units: ג', גר', גר, גרם, גרמים and "gr" all mean grams ("350 ג' קמח" is 350 grams of flour, so grams = 350). Amounts written in words become numbers in "original": "שני שליש כוס" = "2/3 כוס", "שלושה רבעי כוס" = "3/4 כוס", "כוס וחצי" = "1½ כוס", "שתי כוסות" = "2 כוסות", "חצי כפית" stays "חצי כפית".
+- Units: ג', גר', גר, גרם, גרמים and "gr" all mean grams ("350 ג' קמח" is 350 grams of flour, so grams = 350). Amounts written in words become numbers in "original": "שני שליש כוס" = "2/3 כוס", "שלושה רבעי כוס" = "3/4 כוס", "כוס וחצי" = "1½ כוס", "שתי כוסות" = "2 כוסות", "שליש כוס" = "1/3 כוס", "חצי כוס" = "1/2 כוס", a line with no number ("בקבוק יין", "גרידת לימון") has no amount: "original" is empty and "name" is the whole line exactly as written, never reordered, "חצי כפית" = "1/2 כפית", "רבע כוס" = "1/4 כוס". Steps never start with their number ("1." or "שלב 2"): drop the number the source wrote.
 - Temperatures in Celsius: convert Fahrenheit. Put the oven temperature in ovenCelsius. Keep a fan/turbo note inside the step text.
 - totalMinutes = the MINIMUM BAKING or COOKING time (time in the oven or on the stove). Never include preparation, mixing, resting, rising or cooling time. For a range use the smaller number ("40-45" = 40; Hebrew pages often show it reversed, "15-10" means 10 to 15). When the main bake has consecutive stages, add their minimums ("10-15 minutes, then lower the heat and bake another hour" = 70); a short pre-bake of a crust before the filling is added is not counted. The method text wins over a time listed by the site. Null if the text gives none.
 - servings = the number of people, portions or pieces only if the text states it (a number of cookies or cakes counts, for example "כ 35-40 סהרונים" or "makes 24 cookies" is 35 and 24; for a range use the smaller number), otherwise null. pan = the baking pan only if the text states its size (sizes are always in cm, never inches, even if the text says "inch" or uses a small number; round: a = diameter; square: a = side; rect: a = length, b = width), otherwise null. A pan named "אינגליש קייק" (an English cake / loaf pan) is rect, a = 30, b = 10. Never guess either.
 - tags: 3-8 short keywords in the recipe's language that describe THIS dish (main ingredients, style, occasion, diet such as gluten-free). A tag is not a category.${tagHint}
-- categories: the TYPE of food. Choose 1-3 ids exactly from this list: ${cats}. "A › B" is a subcategory B of A: choose the subcategory when it fits (it also counts as A, so do not add both). Add "vegan" only if the recipe has no meat, fish, dairy, eggs or honey. Add "dairy" if it contains dairy. Use [] if none fits.
+- categories: the TYPE of food. Choose 1-3 ids exactly from this list: ${cats}. "A › B" is a subcategory B of A: choose the subcategory when it fits (it also counts as A, so do not add both). Only choose a category that truly describes what this recipe is. Drinks and cocktails (sangria, lemonade, smoothie, punch) are not food: never give them a food category such as main dish, dessert, salad or soup; choose a drinks category only if the list has one, otherwise []. The same goes for anything else that is not a dish (a sauce is not a dessert, a spice mix is not a salad). Add "vegan" only if the recipe is a food with no meat, fish, dairy, eggs or honey (not for a drink). Add "dairy" if it contains dairy. Use [] if none fits; an empty list is better than a wrong category.
 - ingredients are only real ingredients with an amount or a name. A sub-heading inside the list (for example "לעוגה:", "For the sauce:") is NOT an ingredient: leave it out.
 - Leave out promotions and links to other recipes or pages, wherever they appear (for example "לחצו כאן", "click here", or titles such as "מתכון לעוגת שוקולד" listed after the method): they are neither steps nor notes.
 - steps are only the method. Tips and remarks the author adds after the method (storage, substitutions, "enjoy!", lines starting with * or **) are NOT steps: put them together in "notes" (empty string if none).
@@ -124,7 +124,7 @@ export function normalizeDraft(raw: Record<string, unknown>, knownCategories?: S
     language: str(raw.language) || "en",
     author: str(raw.author),
     ingredients,
-    steps: strings(raw.steps),
+    steps: strings(raw.steps).map(stripStepNumber).filter(Boolean),
     notes: str(raw.notes),
     ovenCelsius: num(raw.ovenCelsius),
     totalMinutes: num(raw.totalMinutes),

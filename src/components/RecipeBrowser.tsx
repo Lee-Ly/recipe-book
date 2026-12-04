@@ -2,7 +2,8 @@
 
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { HOME_EVENT } from "./LogoLink";
 import { categoryName, childrenOf, idsUnder, inOrder, type Category } from "@/lib/categories";
 import { LAST_VIEWED_KEY } from "@/lib/last-viewed";
 import { ArrowLeftIcon, ArrowRightIcon, HeartIcon, MenuIcon, SearchIcon, XIcon } from "./icons";
@@ -20,8 +21,8 @@ export interface CardData {
   ingredients: string[];
 }
 
-/** First page shows 6 recipes, every later page 10. */
-const FIRST_PAGE = 6;
+/** Every page shows 10 recipes. */
+const FIRST_PAGE = 10;
 const NEXT_PAGES = 10;
 const FAVORITES = "__favorites";
 
@@ -91,6 +92,18 @@ export default function RecipeBrowser({ recipes, categories, initialQuery = "", 
     setFilter(v);
     setPage(1);
   }
+
+  // The header logo: back to the whole list.
+  useEffect(() => {
+    const reset = () => {
+      setQuery("");
+      setFilter(null);
+      setPage(1);
+      setMenuOpen(false);
+    };
+    window.addEventListener(HOME_EVENT, reset);
+    return () => window.removeEventListener(HOME_EVENT, reset);
+  }, []);
 
   function goTo(p: number) {
     setPage(p);

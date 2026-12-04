@@ -1,6 +1,6 @@
 import { childrenOf, DEFAULT_CATEGORIES, isBakingName, type Category, type Taxonomy } from "./categories";
-import { cleanIngredient } from "./fallback-parser";
-import type { Backend } from "./store-backend";
+import { cleanIngredient, stripStepNumber } from "./fallback-parser";
+import type { Backend, PushRow } from "./store-backend";
 import { localBackend } from "./store-local";
 import { createSupabaseBackend } from "./store-supabase";
 import type { Recipe } from "./types";
@@ -21,7 +21,7 @@ const IMAGE_TYPES: Record<string, string> = {
 const withDefaults = (r: Partial<Recipe>) => {
   const recipe = { author: "", servings: null, pan: null, favorite: false, notes: "", ...r } as Recipe;
   // Older recipes may hold the whole line in an ingredient's amount.
-  return { ...recipe, ingredients: (recipe.ingredients ?? []).map(cleanIngredient) } as Recipe;
+  return { ...recipe, ingredients: (recipe.ingredients ?? []).map(cleanIngredient), steps: (recipe.steps ?? []).map(stripStepNumber) } as Recipe;
 };
 
 export async function listRecipes(): Promise<Recipe[]> {
@@ -186,3 +186,8 @@ export async function changeTaxonomy(change: TaxonomyChange): Promise<Taxonomy> 
   for (const r of changed) await backend.saveRecipe(r);
   return tax;
 }
+
+// Timers that ring as a phone notification (see src/lib/push-send.ts).
+export const savePushTimer = (row: PushRow) => backend.upsertPush(row);
+export const removePushTimer = (endpoint: string, timerId: string) => backend.deletePush(endpoint, timerId);
+export const takeDuePushTimers = (nowMs: number) => backend.takeDuePush(nowMs);
