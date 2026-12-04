@@ -19,7 +19,8 @@ self.addEventListener("push", (event) => {
         tag: data.tag || "timer",
         icon: "/app-icon-192.png",
         badge: "/app-icon-192.png",
-        vibrate: [300, 150, 300, 150, 600],
+        // Buzz for 0.8 s, pause 0.25 s, five times (about 5 s). Phones may cap very long patterns.
+        vibrate: [800, 250, 800, 250, 800, 250, 800, 250, 800, 250],
         requireInteraction: true,
       });
     })(),
